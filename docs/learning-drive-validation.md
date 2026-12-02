@@ -31,3 +31,12 @@
 - 程式內限流是執行個體限制加共享成功快照冷卻，不是原子性的分散式限流。跨執行個體的嚴格保護請依維護文件設定 Vercel Firewall 規則。
 
 設定與日後上架請見 [維護說明](learning-resources.md)。
+
+## 正式站部署確認
+
+- 程式提交 `ca8392d` 已部署至 `https://fmdoc.vercel.app`，Vercel 回報 READY。
+- 正式 `/learning/` 回傳 200，不再要求密碼，具 noindex 與設定中提示。無效 File ID 回傳 404。
+- 同步 API 在缺少憑證時回傳 503、跨來源 POST 回傳 403、短時間重複要求回傳 429。
+- 正式首頁、高尿酸文章、eGFR 工具皆回傳 200；sitemap 不含學習資源。
+- `GOOGLE_DRIVE_ROOT_FOLDER_ID` 已設定；檢查時 email 與 private key 尚缺，真實同步尚待完成設定。
+- 嘗試移除舊 `LEARNING_PASSWORD_HASH` 時，Vercel CLI 要求額外人工確認並未執行刪除。該變數保留，新版無任何讀取或驗證依賴，取消密碼已生效。
