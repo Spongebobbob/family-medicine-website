@@ -1,5 +1,6 @@
 .learning-page { max-width: 1160px; min-width: 0; overflow-wrap: anywhere; }
-.learning-session { display: flex; justify-content: flex-end; padding-top: 1.5rem; }
+.learning-session { max-width: 1160px; display: flex; padding-block: 0 2rem; }
+.learning-page.page-space { padding-bottom: 1rem; }
 .learning-session button { min-height: 44px; }
 .learning-intro { max-width: 780px; margin-bottom: 2rem; }
 .learning-intro h1, .learning-resource h1 { font-family: inherit; line-height: 1.45; }
@@ -25,10 +26,11 @@
 .learning-example-label { font-weight: 400; border-left: 1px solid var(--line); padding-left: 10px; color: var(--body); }
 .learning-card h3 { font-size: 1.2rem; line-height: 1.6; margin-block: 12px; }
 .learning-card h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.learning-sync-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+.learning-sync-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 1.5rem; }
 .learning-sync-toolbar button:disabled { opacity: .6; cursor: progress; }
-.learning-sync-note { color: var(--body); font-size: .875rem; margin-top: .4rem; }
+.learning-last-sync { color: var(--body); font-size: .9375rem; line-height: 1.8; margin-bottom: 1.5rem; }
 .learning-sync-status { min-height: 1.8em; line-height: 1.8; color: var(--body); margin-block: 1rem; }
+.learning-sync-status:empty { min-height: 0; margin: 0; }
 .learning-folder-trail { line-height: 1.8; margin-bottom: 1.5rem; overflow-wrap: anywhere; font-size: .9375rem; }
 .learning-folder-trail a:hover, .learning-card-category a:hover { text-decoration: underline; }
 .learning-folders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; padding: 0; list-style: none; }

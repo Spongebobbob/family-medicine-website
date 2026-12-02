@@ -6,5 +6,5 @@ export const metadata = { ...pageMetadata("醫學學習資源", "醫學生、住
 export const maxDuration = 60;
 export default async function LearningPage() {
   const state = await getDriveCatalog();
-  return <div className="container page-space learning-page"><Breadcrumbs items={[{ label: "學習資源" }]} /><header className="learning-intro"><p className="eyebrow">CLINICAL LEARNING RESOURCES</p><h1>醫學學習資源</h1><p>為醫學生、住院醫師及醫療專業人員整理的教材與筆記。依分類瀏覽，或搜尋需要的學習主題。</p></header><DriveResourceBrowser initial={state} /></div>;
+  return <div className="container page-space learning-page"><Breadcrumbs items={[{ label: "學習資源" }]} /><header className="learning-intro"><h1>醫學學習資源</h1></header><DriveResourceBrowser initial={state} /></div>;
 }
