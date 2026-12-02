@@ -788,6 +788,9 @@ li {
 .site-header nav a {
   padding: 12px 0;
 }
+.site-header nav.desktop-nav {
+  gap: clamp(12px, 2vw, 28px);
+}
 .site-header a:hover {
   color: #597d46;
 }
