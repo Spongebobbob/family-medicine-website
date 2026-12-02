@@ -43,7 +43,7 @@
 .learning-view-controls button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
 .learning-view-controls button[aria-pressed="true"] { background: var(--soft); color: var(--green); border-color: var(--green); }
 .learning-grid.learning-list { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.learning-list .learning-card-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 18px 22px; }
+.learning-list .learning-card-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 18px 22px; }
 .learning-list h3 { margin-block: 4px; grid-column: 1; }
 .learning-list .learning-card-meta, .learning-list .learning-description, .learning-list .learning-card-category, .learning-list .learning-card-date { grid-column: 1; margin: 0; }
 .learning-list .learning-card-actions { grid-column: 2; grid-row: 1 / span 5; align-self: center; }

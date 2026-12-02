@@ -19,5 +19,5 @@ export default async function LearningFolderPage({ params }: Props) {
   const state = await getDriveCatalog();
   const folder = state.catalog?.folders.find(folder => folder.id === folderId);
   if (state.catalog && !folder) notFound();
-  return <div className="container page-space learning-page"><Breadcrumbs items={[{ label: "學習資源", href: "/learning/" }, { label: folder?.name || "資源分類" }]} /><header className="learning-intro"><h1>{folder?.name || "資源分類"}</h1>{folder && <p>共 {folder.count} 份學習檔案，包含下層分類。</p>}</header><DriveResourceBrowser initial={state} folderId={folderId} /></div>;
+  return <div className="container page-space learning-page"><Breadcrumbs items={[{ label: "學習資源", href: "/learning/" }, { label: folder?.name || "資源分類" }]} /><header className="learning-intro"><h1>{folder?.name || "資源分類"}</h1></header><DriveResourceBrowser initial={state} folderId={folderId} /></div>;
 }
