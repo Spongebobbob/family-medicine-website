@@ -4,11 +4,26 @@ type Obj = Record<string, unknown>;
 export const object = (value: unknown): Obj => value && typeof value === "object" ? value as Obj : {};
 const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
 export type NotionRequest = (path: string) => Promise<Obj>;
+/** Keep provider response bodies, headers and credentials out of diagnostics. */
+export class NotionApiError extends Error {
+  constructor(public status: number) { super(`Notion API HTTP ${status}`); }
+}
+export function notionSyncError(error: unknown) {
+  if (error instanceof NotionApiError) {
+    if (error.status === 401) return "Notion 同步失敗（API 401）：Token 無效或已過期，請確認 Vercel 的 NOTION_API_KEY。";
+    if (error.status === 403) return "Notion 同步失敗（API 403）：連線沒有讀取權限，請確認 Read content 與頁面 Connections。";
+    if (error.status === 404) return "Notion 同步失敗（API 404）：指定頁面無法讀取，請確認根頁及子頁已授權給這個 Integration，且 Page ID 正確。";
+    if (error.status === 400) return "Notion 同步失敗（API 400）：請求格式或 API 版本未被接受，需檢查伺服器整合設定。";
+    if (error.status === 429 || error.status === 529) return "Notion API 暫時限流，請稍後再試。";
+  }
+  return "Notion 同步失敗，請稍後再試；已有的成功快照會保留。";
+}
 export function readNotionConfig(env: Record<string, string | undefined>) {
-  if (!env.NOTION_API_KEY || !env.NOTION_ROOT_PAGE_IDS) return null;
+  const token = env.NOTION_API_KEY?.trim();
+  if (!token || !env.NOTION_ROOT_PAGE_IDS) return null;
   const roots = [...new Set(env.NOTION_ROOT_PAGE_IDS.split(/[,\s]+/).filter(Boolean).map(notionId))];
   if (!roots.length || roots.some(id => !id)) return null;
-  return { token: env.NOTION_API_KEY, roots: roots as string[] };
+  return { token, roots: roots as string[] };
 }
 export function createNotionRequest(token: string, fetcher: typeof fetch = fetch, wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) : NotionRequest {
   let last = 0, tail: Promise<unknown> = Promise.resolve();
@@ -21,7 +36,7 @@ export function createNotionRequest(token: string, fetcher: typeof fetch = fetch
       catch { if (attempt === 3) throw new Error("Notion network failure"); await wait(500 * 2 ** attempt); continue; }
       if (response.ok) return object(await response.json());
       const body = object(await response.json().catch(() => ({})));
-      if (![429, 500, 502, 503, 504, 529].includes(response.status) || object(body.additional_data).rate_limit_reason === "public_api_request_blocked" || attempt === 3) throw new Error("Notion request failed");
+      if (![429, 500, 502, 503, 504, 529].includes(response.status) || object(body.additional_data).rate_limit_reason === "public_api_request_blocked" || attempt === 3) throw new NotionApiError(response.status);
       const seconds = Number(response.headers.get("retry-after"));
       // Respect a long provider cooldown by failing this snapshot, never retry early.
       if (seconds > 30) throw new Error("Notion provider cooldown");

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { cache } from "react";
 import { unstable_cache, revalidateTag } from "next/cache";
 import { requireLearningAccess } from "./learning-access";
-import { createNotionRequest, readNotionConfig, scanNotion, verifyNote } from "./learning-notion-api";
+import { createNotionRequest, readNotionConfig, scanNotion, verifyNote, notionSyncError } from "./learning-notion-api";
 import { LearningSync } from "./learning-sync";
 import type { NotionCatalog, NotionState } from "./learning-notion-model";
 
@@ -16,7 +16,7 @@ function createService(key: string, config: NonNullable<ReturnType<typeof readNo
     if (Date.now() < retryAt) throw new Error("Notion cooldown");
     pending = scanNotion(config.roots, request);
     try { const result = await pending; error = undefined; retryAt = 0; return result; }
-    catch { retryAt = Date.now() + 60000; error = "Notion 同步失敗，保留上次成功內容。"; throw new Error("Notion sync failed"); }
+    catch (cause) { retryAt = Date.now() + 60000; error = notionSyncError(cause); throw cause; }
     finally { pending = undefined; }
   };
   const read = unstable_cache(async () => replacement ?? await fetchCatalog(), ["learning-notion-v1", key], { revalidate: 600, tags: [tag] });
@@ -37,11 +37,12 @@ export async function loadNotionCatalog(force = false): Promise<NotionState> {
       // Cold start has no previous snapshot; the initial read is itself a sync.
       const previous = await current.read();
       if (Date.now() - Date.parse(previous.syncedAt) < 60000) return { catalog: previous, configured: true, error: current.error() };
-      return { ...await current.sync.refresh(), configured: true };
+      const result = await current.sync.refresh();
+      return { ...result, error: result.error ? current.error() || result.error : undefined, configured: true };
     }
     const catalog = await current.read();
     return { catalog, configured: true, error: current.error() || (Date.now() - Date.parse(catalog.syncedAt) > 600000 ? "Notion 更新中，目前顯示上次成功同步內容。" : undefined) };
-  } catch { return { catalog: null, configured: true, error: "Notion 暫時無法同步，請稍後再試。" }; }
+  } catch (cause) { return { catalog: null, configured: true, error: current.error() || notionSyncError(cause) }; }
 }
 export const getNotionCatalog = cache(() => loadNotionCatalog());
 export const getVerifiedNote = cache(async (id: string) => {

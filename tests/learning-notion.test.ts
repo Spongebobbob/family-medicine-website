@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createNotionRequest, readNotionConfig, rich, scanNotion, verifyNote, type NotionRequest } from "../src/lib/learning-notion-api";
+import { createNotionRequest, readNotionConfig, rich, scanNotion, verifyNote, NotionApiError, notionSyncError, type NotionRequest } from "../src/lib/learning-notion-api";
 import { flatBlocks, notionId, type NoteBlock } from "../src/lib/learning-notion-model";
 import { learningResults } from "../src/lib/learning-resources";
 import { NotionContent, NotionToc } from "../src/components/learning/notion-content";
@@ -11,6 +11,22 @@ const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")
 const rt = (text: string) => [{ plain_text: text, annotations: { bold: true, italic: true, underline: true, color: "red" } }];
 const page = (n: number, parent: number | null = null) => ({ id: id(n), properties: { title: { type: "title", title: rt(`筆記 ${n}`) } }, created_time: "2026-12-01T00:00:00Z", last_edited_time: "2026-12-02T00:00:00Z", parent: parent ? { page_id: id(parent) } : { workspace: true } });
 const block = (n: number, type: string, data: object, has_children = false) => ({ id: id(n), type, [type]: data, has_children });
+
+test("Notion diagnostics classify authorization failures without provider bodies or credentials", async () => {
+  for (const status of [400, 401, 403, 404]) {
+    let attempts = 0;
+    const read = createNotionRequest("secret-test-token", async () => { attempts++; return Response.json({ message: "sensitive-provider-body secret-test-token", code: "private" }, { status }); }, async () => {});
+    await assert.rejects(read(`/pages/${id(1)}`), error => {
+      assert.ok(error instanceof NotionApiError);
+      assert.equal(error.status, status);
+      assert.match(notionSyncError(error), new RegExp(String(status)));
+      assert.doesNotMatch(String(error) + notionSyncError(error) + JSON.stringify(error), /secret-test-token|sensitive-provider-body/);
+      return true;
+    });
+    assert.equal(attempts, 1);
+  }
+  assert.doesNotMatch(notionSyncError(new Error("secret-provider-body")), /secret-provider-body/);
+});
 
 test("Notion follows only configured child pages and paginates nested blocks in source order", async () => {
   const requests: string[] = [];
