@@ -4,6 +4,7 @@
 - 原有密碼登入成功；部署前取得的 session 在部署後仍回 200。HttpOnly、SameSite=Strict、private/no-store 保持原狀。
 - 未登入 Notion 頁：307 回原登入入口；media API：401。原驗證模組、proxy、cookie、login/logout、LEARNING_PASSWORD_HASH 與三項 Drive 環境變數均未修改。
 - 正式站有 6 份 Drive 資源連結，抽查獨立頁與 Drive 預覽 200；首頁、高尿酸文章、eGFR 工具 200，sitemap 未包含 learning。
+- 正式站手動同步冷卻後回 200，取得 6 份檔案、5 個資料夾（含根目錄），成功時間 `2026-12-03 00:29:30 Asia/Taipei`；提前嘗試回 429，原有限流正常。
 - 新增 NOTION_ROOT_PAGE_IDS；**NOTION_API_KEY 尚未設定，正式站 Notion 尚未開始同步**。連線工具已能讀取指定根頁及其 6 個直接子頁面連結，但這不等於部署伺服器已有 API 授權。
 - lint、typecheck、build 全部通過；209 項單元、4 項真實 Next HTTP（provider 模擬）及 7 項靜態輸出檢查通過。
 - HTTP 模擬驗證：官方端點 GET-only、子頁／巢狀 blocks pagination、標題及內文搜尋資料、穩定網址、重新命名、跨根目錄搬移拒絕、獨立來源失敗保留快照、圖片簽名網址重新取得、未知 ID 拒絕、匿名 RSC／頁面／API 拒絕及原有 Drive／密碼行為。
