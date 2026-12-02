@@ -179,7 +179,7 @@ test("resource browser and preview render accessible SSR content with no login, 
   catalog.files[0].title = "<script>bad</script>";
   const router = { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch: async () => {} } as unknown as AppRouterInstance;
   const html = renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router }, createElement(DriveResourceBrowser, { initial: { catalog, configured: true } })));
-  assert.match(html, /同步資源/); assert.match(html, /aria-label="檢視模式"/); assert.match(html, /aria-pressed="true"/); assert.match(html, /最後同步/); assert.match(html, /\/learning\/file\//);
+  assert.match(html, /同步資源/); assert.match(html, /最後同步/); assert.match(html, /\/learning\/file\//);
   assert.doesNotMatch(html, /<script>bad|type="password"/);
   const preview = renderToStaticMarkup(createElement(ResourcePreview, { title: "測試檔案", embedUrl: "https://drive.google.com/file/d/test-id/preview", openUrl: "https://drive.google.com/file/d/test-id/view" }));
   assert.doesNotMatch(preview, /<iframe/); assert.match(preview, /外部開啟/);

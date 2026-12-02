@@ -11,7 +11,6 @@ export function DriveResourceBrowser({ initial, folderId }: { initial: DriveCata
   const [previousInitial, setPreviousInitial] = useState(initial);
   if (previousInitial !== initial) { setPreviousInitial(initial); setState(initial); }
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<"cards" | "list">("cards");
   const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState("");
   const deferredQuery = useDeferredValue(query);
@@ -47,8 +46,8 @@ export function DriveResourceBrowser({ initial, folderId }: { initial: DriveCata
     {catalog && !current && <p>這個分類已被移除或移動。<Link href="/learning/">返回全部資源</Link></p>}
     {catalog && current && <>
       {!!folders.length && <section className="learning-result-section" aria-labelledby="learning-folders-title"><h2 id="learning-folders-title">{folderId ? "子分類" : "資源分類"}</h2><ul className="learning-folders">{folders.map(folder => <li key={folder.id}><Link href={`/learning/folder/${folder.id}/`}><span>{folder.name}</span><span>{folder.count} 份</span></Link></li>)}</ul></section>}
-      <div className="learning-results-toolbar"><p role="status">共 {results.length} 份資源{!query && "，依最近更新排列"}</p><div className="learning-view-controls" role="group" aria-label="檢視模式"><button type="button" aria-pressed={view === "cards"} onClick={() => setView("cards")}>卡片</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>清單</button></div></div>
-      <section className="learning-result-section" aria-labelledby="learning-files-title"><h2 id="learning-files-title">{query ? "搜尋結果" : "最近更新資源"}</h2>{results.length ? <div className={view === "list" ? "learning-grid learning-list" : "learning-grid"}>{results.map(file => <DriveResourceCard key={file.id} file={file} />)}</div> : <div className="learning-empty"><p>{query ? "沒有符合條件的資源。" : "這個資料夾目前沒有學習檔案。"}</p>{query && <button type="button" className="learning-reset" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>清除搜尋條件</button>}</div>}</section>
+      {query && <p className="sr-only" role="status">找到 {results.length} 份符合關鍵字的資源。</p>}
+      <section className="learning-result-section" aria-labelledby="learning-files-title"><h2 id="learning-files-title">{query ? "搜尋結果" : "最近更新資源"}</h2>{results.length ? <div className="learning-grid">{results.map(file => <DriveResourceCard key={file.id} file={file} />)}</div> : <div className="learning-empty"><p>{query ? "沒有符合條件的資源。" : "這個資料夾目前沒有學習檔案。"}</p>{query && <button type="button" className="learning-reset" onClick={() => { setQuery(""); searchRef.current?.focus(); }}>清除搜尋條件</button>}</div>}</section>
       <section className="learning-filters" aria-labelledby="learning-filter-title"><h2 id="learning-filter-title">關鍵字搜尋</h2><label className="sr-only" htmlFor="drive-learning-query">關鍵字</label><input id="drive-learning-query" type="search" ref={searchRef} value={query} onChange={event => setQuery(event.target.value)} placeholder="搜尋檔名、說明、分類…" /></section>
     </>}
     <div className="learning-sync-toolbar"><button type="button" className="button secondary" onClick={synchronize} disabled={syncing}>{syncing ? "同步中…" : "同步資源"}</button></div>
