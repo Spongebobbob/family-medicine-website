@@ -79,7 +79,9 @@ export async function scanDriveTree(rootId: string, request: DriveTransport, now
         if (page.incompleteSearch || !Array.isArray(page.files)) throw new Error("Incomplete Drive listing");
         for (const item of page.files) {
           if (!driveIdPattern.test(item.id)) throw new Error("Invalid Drive ID");
-          if (item.trashed || !item.parents?.includes(folder.id) || item.mimeType === driveShortcutMime) continue;
+          // The scoped parents query proves membership. Drive can omit the
+          // parents field for link-shared viewers, even when listing succeeds.
+          if (item.trashed || (item.parents && !item.parents.includes(folder.id)) || item.mimeType === driveShortcutMime) continue;
           if (item.mimeType === driveFolderMime) {
             if (!visited.has(item.id)) {
               visited.add(item.id);
@@ -104,25 +106,41 @@ export async function scanDriveTree(rootId: string, request: DriveTransport, now
 /** Reject arbitrary IDs before making any Drive read; then recheck current ancestry.
  * Cached files moved outside the root are rejected even before the next full sync. */
 export async function verifiedDriveFile(fileId: string, catalog: DriveCatalog, request: DriveTransport) {
-  if (!driveIdPattern.test(fileId) || !catalog.files.some(file => file.id === fileId)) return null;
+  if (!driveIdPattern.test(fileId)) return null;
+  const cachedFile = catalog.files.find(file => file.id === fileId);
+  if (!cachedFile) return null;
   const folderMap = new Map(catalog.folders.map(folder => [folder.id, folder]));
-  const seen = new Set<string>();
+  const currentFolder = folderMap.get(cachedFile.folderId);
+  if (!currentFolder || currentFolder.pathIds[0] !== catalog.rootId || currentFolder.pathIds.at(-1) !== currentFolder.id || new Set(currentFolder.pathIds).size !== currentFolder.pathIds.length || currentFolder.pathIds.length > 100) return null;
   let file: DriveItem;
   try { file = await request<DriveItem>(`files/${fileId}`, { fields }); }
   catch (error) { if (error instanceof DriveReadError && error.status === 404) return null; throw error; }
   if (file.id !== fileId || file.trashed || [driveFolderMime, driveShortcutMime].includes(file.mimeType)) return null;
-  let parentId = file.parents?.[0];
-  const currentFolder = parentId ? folderMap.get(parentId) : undefined;
-  if (!currentFolder) return null;
-  while (parentId) {
-    if (seen.has(parentId) || seen.size > 100 || !folderMap.has(parentId)) return null;
-    seen.add(parentId);
-    let parent: DriveItem;
-    try { parent = await request<DriveItem>(`files/${parentId}`, { fields: "id,mimeType,parents,trashed" }); }
-    catch (error) { if (error instanceof DriveReadError && error.status === 404) return null; throw error; }
-    if (parent.id !== parentId || parent.trashed || parent.mimeType !== driveFolderMime) return null;
-    if (parentId === catalog.rootId) return toDriveResource(file, currentFolder);
-    parentId = parent.parents?.[0];
+  let root: DriveItem;
+  try { root = await request<DriveItem>(`files/${catalog.rootId}`, { fields: "id,mimeType,trashed" }); }
+  catch (error) { if (error instanceof DriveReadError && error.status === 404) return null; throw error; }
+  if (root.id !== catalog.rootId || root.trashed || root.mimeType !== driveFolderMime) return null;
+  const started = Date.now();
+  async function contains(parentId: string, childId: string, folder: boolean) {
+    let pageToken = "";
+    const tokens = new Set<string>();
+    do {
+      if (Date.now() - started > 45000) throw new Error("Drive membership check timed out");
+      const page = await request<DrivePage>("files", { q: `'${parentId}' in parents and trashed = false`, fields: "nextPageToken,incompleteSearch,files(id,mimeType,trashed)", pageSize: "1000", includeItemsFromAllDrives: "true", ...(pageToken ? { pageToken } : {}) });
+      if (page.incompleteSearch || !Array.isArray(page.files)) throw new Error("Incomplete Drive membership check");
+      if (page.files.some(item => item.id === childId && !item.trashed && (folder ? item.mimeType === driveFolderMime : ![driveFolderMime, driveShortcutMime].includes(item.mimeType)))) return true;
+      pageToken = page.nextPageToken || "";
+      if (pageToken && tokens.has(pageToken)) throw new Error("Repeated Drive page token");
+      tokens.add(pageToken);
+    } while (pageToken);
+    return false;
   }
-  return null;
+  // files.get can omit parents for publicly shared files. Do not interpret a
+  // missing field as permission to bypass validation: prove every edge using
+  // a live, scoped parent query, without reading any unknown ancestor IDs.
+  for (let i = 1; i < currentFolder.pathIds.length; i++) {
+    const parentId = currentFolder.pathIds[i - 1], childId = currentFolder.pathIds[i];
+    if (!folderMap.has(parentId) || !folderMap.has(childId) || !await contains(parentId, childId, true)) return null;
+  }
+  return await contains(currentFolder.id, fileId, false) ? toDriveResource(file, currentFolder) : null;
 }

@@ -42,6 +42,10 @@ Google Drive 是唯一資源來源。指定根目錄：[衛教網站學習資料
 
 網站遞迴處理每個子資料夾及 pagination，支援 Shared Drive 的讀取參數。忽略垃圾桶與所有捷徑，避免捷徑指向根目錄外的檔案。不透過任意 File ID 讀取其他檔案：必須先在完整根目錄快取中存在，檔案頁再即時驗證檔案及每層父資料夾仍位於根目錄。驗證失敗不顯示預覽或下載連結。新搬入尚未同步的資料夾需等下一次同步才可讀。
 
+Google 對連結分享的檔案可能省略 `files.get` 的 parents 欄位。因此即時驗證使用已知父資料夾的 scoped listing 逐層確認成員關係，並處理所有分頁，不依賴缺漏的 parents，也不跳過範圍檢查。
+
+目前已啟用的專用帳戶為 `fmdoc-learning-reader@fmdoc-learning-20261202.iam.gserviceaccount.com`。根目錄目前已有連結公開檢視權限，此帳戶已實測可讀，網站不需使用個人 Google OAuth token。若日後移除公開分享，需先將這個帳戶具名加入為檢視者；訪客的預覽權限則仍需另行安排。
+
 ## 4. 設定 Vercel Environment Variables
 
 選擇目前 fmdoc 專案 → Settings → Environment Variables，將下列三項設定在 **Production**；若要使用 Preview，再另外設定 Preview。

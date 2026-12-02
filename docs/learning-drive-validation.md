@@ -22,11 +22,11 @@
 
 整合測試啟動真正的 `next start`，僅在子程序預載的測試工具中替換 Google 網路回應，使用臨時產生的 RSA key，沒有使用真實 Google 憑證。涵蓋：設定缺漏、匿名存取、noindex、舊網址、同來源檢查、限流、分頁、巢狀分類、任意 File ID 拒絕、600 秒背景更新、不重新部署即反映重新命名／搬移、手動更新跨路由可見、供應商失敗後保留快照、搬出根目錄後立即拒絕檔案頁。
 
-## 仍需實際設定後驗收
+## 初版待設定紀錄與目視限制
 
 - 指定根資料夾已由 Drive 連線確認名稱「衛教網站學習資料」，當時 listing 為空。Vercel 已設定使用者提供的根目錄 ID。
-- 檢查時 Vercel 尚無 Service Account email 或 private key；因此不能宣稱已驗證真實 Service Account 同步。
-- 需完成 Service Account 分享、Vercel 憑證、具有公開授權教材的匿名 Google 預覽及下載驗收。
+- 初版檢查時 Vercel 尚無 Service Account email 或 private key；實際啟用結果見下方紀錄。
+- Google iframe 在實際裝置的畫面仍需目視驗收。
 - CUA browser inventory 回報 `Local browser access is unavailable for this chat`，無可控制的瀏覽器分頁。已檢查響應式 CSS 及 SSR／HTTP 結果，沒有宣稱完成手機、平板、桌面的畫面目視或互動驗收。
 - 程式內限流是執行個體限制加共享成功快照冷卻，不是原子性的分散式限流。跨執行個體的嚴格保護請依維護文件設定 Vercel Firewall 規則。
 
@@ -40,3 +40,13 @@
 - 正式首頁、高尿酸文章、eGFR 工具皆回傳 200；sitemap 不含學習資源。
 - `GOOGLE_DRIVE_ROOT_FOLDER_ID` 已設定；檢查時 email 與 private key 尚缺，真實同步尚待完成設定。
 - 嘗試移除舊 `LEARNING_PASSWORD_HASH` 時，Vercel CLI 要求額外人工確認並未執行刪除。該變數保留，新版無任何讀取或驗證依賴，取消密碼已生效。
+
+## 真實 Drive 啟用與公開分享相容性修正
+
+- 使用者完成 Google 官方登入授權後，建立專用 Cloud 專案 `fmdoc-learning-20261202`、啟用 Drive API／IAM，建立 `fmdoc-learning-reader` Service Account。未授予該帳戶任何專案管理角色。
+- 專用帳戶的 email 與 private key 已透過標準輸入寫入 Vercel Production Sensitive 變數，未寫入 repository、命令列參數或設定檔。臨時設定／診斷 key 已撤銷，僅保留網站正式使用的一把 key。
+- 根資料夾本來已有 anyone／reader，沿用其現有公開範圍，未擴大分享。Service Account 的 Drive 唯讀 token 實測根目錄與 listing HTTP 200。
+- 建立「超音波與臨床技能」子資料夾，將原已獲公開授權的腹部超音波簡報搬入，檔案 ID 與內容不變。回讀父目錄及 11,060,584 bytes 大小一致。
+- 真實 Google `files.get` 對這些連結分享資源省略 `parents`。修正為根目錄確認加逐層 `files.list` 父目錄查詢，每層皆需確認實際成員關係；不因缺少欄位而放行，也不讀取未知父目錄 ID。
+- 新增缺少 parents 欄位的回歸測試，HTTP 模擬亦採相同回應。11 項 Drive 單元測試、2 項 HTTP 整合、7 項公開頁檢查、型別檢查、建置與定向 lint 均通過。
+- 修正後程式以真實 Service Account 實測：1 份教材、根目錄及 1 個子分類，檔案驗證成功，預覽與下載連結均可產生。正式手動同步 HTTP 200，configured=true、1 份資源；最終檔案頁再於部署後確認。

@@ -97,6 +97,24 @@ test("arbitrary File IDs never reach Drive; live verification rejects deleted fi
   assert.equal(await verifiedDriveFile(fileId, catalog, request), null);
 });
 
+test("link-shared Drive viewers can omit parents; live parent queries must still prove every edge", async () => {
+  const { items, request } = fixture();
+  const withoutParents: DriveTransport = async <T>(path: string, params: Record<string, string>) => {
+    const result = structuredClone(await request<Record<string, unknown>>(path, params));
+    if (path.startsWith("files/")) delete result.parents;
+    else for (const item of result.files as Record<string, unknown>[]) delete item.parents;
+    return result as T;
+  };
+  const catalog = await scanDriveTree(root, withoutParents);
+  assert.equal(catalog.files.length, 2);
+  assert.equal((await verifiedDriveFile(nativeId, catalog, withoutParents))?.id, nativeId);
+  // Metadata remains readable after a folder is moved out, but containment fails.
+  items.set(deep, folder(deep, "外部分類", "outside-folder-000"));
+  assert.equal(await verifiedDriveFile(nativeId, catalog, withoutParents), null);
+  items.set(fileId, file(fileId, "outside-folder-000"));
+  assert.equal(await verifiedDriveFile(fileId, catalog, withoutParents), null);
+});
+
 test("file types, safe previews, resource keys, native exports and download restrictions are respected", () => {
   const parent = { id: root, name: "root", parentId: null, pathIds: [root], count: 0 };
   for (const [mime, title, format] of [

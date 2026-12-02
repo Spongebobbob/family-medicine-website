@@ -21,7 +21,10 @@ globalThis.fetch = async (input, options) => {
     const id = url.pathname.match(/\/files\/([^/]+)$/)?.[1];
     if (id) {
       const item = state.items.find(item => item.id === id);
-      return item ? Response.json(item) : Response.json({}, { status: 404 });
+      if (!item) return Response.json({}, { status: 404 });
+      // Match real link-shared Drive metadata: files.get can hide parents.
+      const visible = { ...item }; delete visible.parents;
+      return Response.json(visible);
     }
     const parent = url.searchParams.get("q")?.match(/^'([^']+)' in parents and trashed = false$/)?.[1];
     if (!parent) throw new Error("Unscoped Drive query");
