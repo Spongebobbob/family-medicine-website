@@ -11,7 +11,7 @@
 3. 複製檔案 ID，在 `src/data/learning-resources.ts` 的 `learningResourceData` 增加一筆 metadata。
 4. 執行 `pnpm typecheck`、`pnpm lint`、`pnpm test`、`pnpm build`、`pnpm test:export`，確認網址與權限；推送並依專案現有方式部署後上架。
 
-目前三筆資料全部標記 `example: true`，不包含真實教材或檔案連結。上架自己的檔案時可以移除示範資料。不要把示範卡片誤當成已上架教材。
+標記 `example: true` 的資料是示範卡片，不包含真實教材或檔案連結；正式資源不使用此標記。上架自己的檔案時可以移除示範資料。不要把示範卡片誤當成已上架教材。
 
 ## 新增 metadata
 
@@ -120,9 +120,18 @@ https://drive.google.com/file/d/檔案ID/view?usp=sharing
 
 執行 `pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm test:export`。正式檔案上架後，另測手機／桌面的搜尋、組合篩選、空結果、PDF iframe、外部連結與實際下載。
 
-本輪 CUA inventory 回報 `Local browser access is unavailable for this chat`；未宣稱完成手機或桌面實際畫面目視驗證。示範資料無真實檔案，無法據此確認 Drive 檔案的實際預覽或下載權限。
+專區初版的 CUA inventory 回報 `Local browser access is unavailable for this chat`；未宣稱完成手機或桌面實際畫面目視驗證。示範資料無真實檔案，不能據此確認正式檔案的實際預覽或下載權限；每次上架仍須另外檢查分享權限。
 
 本次驗證結果：全站 lint、型別檢查、195 項測試、68 頁靜態建置及 7 項匯出檢查皆通過。匯出檢查涵蓋單一 H1、canonical、JSON-LD、內部路由及錨點。沒有修改既有文章內容、工具計算、依賴套件或 Next.js 靜態輸出設定。
+
+### 首份正式教材：健檢腹部超音波
+
+- 2026-12-02 上架，資源 ID `abdominal-ultrasound-20260827`，分類「超音波與臨床技能」。課程日期為原稿標示的 2026-08-27，上架日期與課程日期分開。
+- 原始檔 `健檢腹部超音波_20260827_V3.pptx`，48 頁、11,060,584 bytes。保留 PPTX 原檔，網站／GitHub 僅存 metadata，不轉成 Google Slides，也不重寫臨床內容。
+- Drive ID `1DR9JHFcvDR4JxV8iYmv2K78LSdH0roSZ`。使用者操作分享設定後，連接工具回讀確認 `type: anyone`、`role: reader`、`allowFileDiscovery: false`。
+- 原稿第 2 頁標示內部教學與引用素材限制；使用者在本次對話明確確認已取得整份簡報及引用素材的公開授權，再進行公開上架。原稿註記未被擅自刪除。作者不明，metadata 沒有猜測作者姓名或資格。
+- 未登入下載實測 HTTP 200，取得的 11,060,584 bytes 與本機原稿 SHA-256 完全一致：`d46f86d8864d3b09a253f2734981db40f20f2f9750298ce545526bfedeef1f05`。
+- 本次 metadata 更新通過 6 項學習資源測試、型別檢查、定向 ESLint、69 頁靜態建置與 7 項匯出檢查；單筆頁的真實 Drive／下載入口已檢查。原生電腦操作仍回報視窗無法啟用，未宣稱完成 iframe 畫面的目視驗證。
 
 完整修改檔案：
 

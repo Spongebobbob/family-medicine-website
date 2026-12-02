@@ -16,6 +16,17 @@ export const learningCategories: LearningCategory[] = [
 /** Replace these examples with metadata for files you are authorized to share. */
 export const learningResourceData: LearningResourceInput[] = [
   {
+    id: "abdominal-ultrasound-20260827",
+    title: "健檢腹部超音波（2026/08/27）",
+    description: "家庭醫學部科內教學投影片，共 48 頁，從肝臟基本 10 view 出發，整理腹部超音波的學習內容。",
+    category: "ultrasound-skills", tags: ["腹部超音波", "健檢", "臨床技能", "教學投影片"],
+    fileType: "PPTX", fileSize: "11.1 MB", source: "家庭醫學部科內教學",
+    publishedAt: "2026-12-02", updatedAt: "2026-12-02",
+    driveFileId: "1DR9JHFcvDR4JxV8iYmv2K78LSdH0roSZ",
+    featured: true,
+    copyrightNotice: "原始簡報與引用素材的權利歸各權利人所有；素材來源與致謝見簡報內容，使用時請遵守原授權範圍。",
+  },
+  {
     id: "example-family-medicine-notes",
     title: "家醫門診學習筆記（示範）",
     description: "展示如何整理筆記標題、分類與關鍵字。此項目只有 metadata，尚未提供實際筆記或檔案。",
