@@ -49,4 +49,7 @@
 - 建立「超音波與臨床技能」子資料夾，將原已獲公開授權的腹部超音波簡報搬入，檔案 ID 與內容不變。回讀父目錄及 11,060,584 bytes 大小一致。
 - 真實 Google `files.get` 對這些連結分享資源省略 `parents`。修正為根目錄確認加逐層 `files.list` 父目錄查詢，每層皆需確認實際成員關係；不因缺少欄位而放行，也不讀取未知父目錄 ID。
 - 新增缺少 parents 欄位的回歸測試，HTTP 模擬亦採相同回應。11 項 Drive 單元測試、2 項 HTTP 整合、7 項公開頁檢查、型別檢查、建置與定向 lint 均通過。
-- 修正後程式以真實 Service Account 實測：1 份教材、根目錄及 1 個子分類，檔案驗證成功，預覽與下載連結均可產生。正式手動同步 HTTP 200，configured=true、1 份資源；最終檔案頁再於部署後確認。
+- 修正後程式以真實 Service Account 實測：1 份教材、根目錄及 1 個子分類，檔案驗證成功，預覽與下載連結均可產生。正式手動同步 HTTP 200，configured=true、1 份資源。
+- 提交 `60e8c07` 已部署，Vercel 回報 READY。正式首頁、分類頁及檔案頁均 HTTP 200，列出真實簡報且維持 noindex；根目錄外 ID HTTP 404，衛教文章及 eGFR 工具 HTTP 200。
+- 未登入的 Google Drive 下載 HTTP 200，11,060,584 bytes；SHA-256 與原稿 `d46f86d8864d3b09a253f2734981db40f20f2f9750298ce545526bfedeef1f05` 一致。此為 HTTP 與內容完整性驗證，未冒稱已完成 iframe 的手機畫面目視。
+- 設定完成後回讀 IAM，網站 Service Account 僅保留 1 把 user-managed 正式 key。兩把本次設定／診斷使用過的臨時 key 均已撤銷。
