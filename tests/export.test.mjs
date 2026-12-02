@@ -54,7 +54,7 @@ test("prerendered internal links and article section anchors resolve", () => {
       if (!href.startsWith("/") && !href.startsWith("#")) continue;
       const url = new URL(href.replaceAll("&amp;", "&"), "https://fmdoc.vercel.app");
       const hash = url.hash.slice(1);
-      if (url.pathname === "/learning/") continue; // Dynamic gate is checked by test:access.
+      if (url.pathname === "/learning/") continue; // Dynamic catalogue is checked by test:learning.
       const target = href.startsWith("#") ? file : pageFile(decodeURIComponent(url.pathname));
       assert.ok(fs.existsSync(target), `${file}: ${href}`);
       if (hash) {

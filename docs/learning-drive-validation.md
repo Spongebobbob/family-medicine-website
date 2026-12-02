@@ -1,0 +1,33 @@
+# Drive 學習資源驗證紀錄（2026-12-02）
+
+## 變更範圍
+
+- `src/lib/learning-drive-model.ts`：前端可用的純 metadata、格式、搜尋及排序。
+- `src/lib/learning-drive-api.ts`：Service Account 唯讀驗證、Drive API v3、遞迴與分頁、即時根目錄範圍檢查。
+- `src/lib/learning-drive.ts`、`learning-sync.ts`：600 秒 Next Data Cache、完整快照、手動同步、錯誤保留與限流。
+- `src/app/learning/`：首頁、分類頁、File ID 動態檔案頁、舊教材網址重新導向；保留共用預覽元件。
+- `src/app/api/learning/sync/route.ts`：同來源 POST 同步及 429 回應。
+- `src/components/learning/drive-resource-browser.tsx`、`drive-resource-card.tsx`、`src/app/learning/learning.css`：階層、搜尋、格式、排序、卡片／清單及同步狀態。
+- `src/proxy.ts`、`src/app/access/learning/page.tsx`：移除舊密碼驗證，維持 noindex／no-store。
+- 移除舊密碼程式、手動 metadata、舊目錄元件及對應的過時測試；不再同時維護兩套來源。
+- `.env.example`、`README.md`、`docs/learning-resources.md`：無真實憑證的完整維護教學。
+- `package.json`、`pnpm-lock.yaml`：僅新增官方 google-auth-library；沒有資料庫或新的 UI 套件。
+
+## 已通過
+
+- `pnpm lint`、`pnpm typecheck`、`pnpm build`。
+- `pnpm test`：199 項，全數通過，包括 10 項 Drive／同步／呈現測試與原有文章、健康工具測試。
+- `pnpm test:export`：7 項，全數通過，檢查既有公開頁面、文章文獻、內部連結及工具表單。
+- `pnpm test:learning`：2 項正式 Next.js HTTP 整合測試，全數通過。
+
+整合測試啟動真正的 `next start`，僅在子程序預載的測試工具中替換 Google 網路回應，使用臨時產生的 RSA key，沒有使用真實 Google 憑證。涵蓋：設定缺漏、匿名存取、noindex、舊網址、同來源檢查、限流、分頁、巢狀分類、任意 File ID 拒絕、600 秒背景更新、不重新部署即反映重新命名／搬移、手動更新跨路由可見、供應商失敗後保留快照、搬出根目錄後立即拒絕檔案頁。
+
+## 仍需實際設定後驗收
+
+- 指定根資料夾已由 Drive 連線確認名稱「衛教網站學習資料」，當時 listing 為空。Vercel 已設定使用者提供的根目錄 ID。
+- 檢查時 Vercel 尚無 Service Account email 或 private key；因此不能宣稱已驗證真實 Service Account 同步。
+- 需完成 Service Account 分享、Vercel 憑證、具有公開授權教材的匿名 Google 預覽及下載驗收。
+- CUA browser inventory 回報 `Local browser access is unavailable for this chat`，無可控制的瀏覽器分頁。已檢查響應式 CSS 及 SSR／HTTP 結果，沒有宣稱完成手機、平板、桌面的畫面目視或互動驗收。
+- 程式內限流是執行個體限制加共享成功快照冷卻，不是原子性的分散式限流。跨執行個體的嚴格保護請依維護文件設定 Vercel Firewall 規則。
+
+設定與日後上架請見 [維護說明](learning-resources.md)。

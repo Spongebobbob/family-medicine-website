@@ -10,9 +10,10 @@
     "test": "tsx --test tests/*.test.ts",
     "test:export": "node --test tests/export.test.mjs",
     "preview": "node scripts/preview.mjs",
-    "test:access": "tsx --test tests/learning-access-http.mts"
+    "test:learning": "tsx --test tests/learning-http.mts"
   },
   "dependencies": {
+    "google-auth-library": "^11.3.4",
     "gray-matter": "^4.0.3",
     "next": "16.4.6",
     "react": "19.3.1",

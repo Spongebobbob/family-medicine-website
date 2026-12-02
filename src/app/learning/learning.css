@@ -1,6 +1,4 @@
 .learning-page { max-width: 1160px; min-width: 0; overflow-wrap: anywhere; }
-.learning-session { display: flex; justify-content: flex-end; padding-top: 1.5rem; }
-.learning-session button { min-height: 44px; }
 .learning-intro { max-width: 780px; margin-bottom: 2rem; }
 .learning-intro h1, .learning-resource h1 { font-family: inherit; line-height: 1.45; }
 .learning-intro > p:not(.eyebrow) { font-size: 1.0625rem; line-height: 1.85; margin-top: 1rem; }
@@ -25,6 +23,32 @@
 .learning-example-label { font-weight: 400; border-left: 1px solid var(--line); padding-left: 10px; color: var(--body); }
 .learning-card h3 { font-size: 1.2rem; line-height: 1.6; margin-block: 12px; }
 .learning-card h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.learning-sync-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+.learning-sync-toolbar button:disabled { opacity: .6; cursor: progress; }
+.learning-sync-note { color: var(--body); font-size: .875rem; margin-top: .4rem; }
+.learning-sync-status { min-height: 1.8em; line-height: 1.8; color: var(--body); margin-block: 1rem; }
+.learning-folder-trail { line-height: 1.8; margin-bottom: 1.5rem; overflow-wrap: anywhere; font-size: .9375rem; }
+.learning-folder-trail a:hover, .learning-card-category a:hover { text-decoration: underline; }
+.learning-folders { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; padding: 0; list-style: none; }
+.learning-folders a { display: flex; justify-content: space-between; gap: 1rem; padding: 16px; border: 1px solid var(--line); border-radius: 6px; min-height: 48px; }
+.learning-folders a:hover { background: var(--soft); }
+.learning-folders a span:last-child { white-space: nowrap; color: var(--body); font-size: .9375rem; }
+.learning-global-search { flex-direction: row !important; align-items: center; margin-top: 1rem; }
+.learning-global-search input { width: 20px !important; min-height: 20px !important; }
+.learning-view-controls { display: flex; gap: 6px; }
+.learning-view-controls button { min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 4px; font: inherit; }
+.learning-view-controls button[aria-pressed="true"] { background: var(--soft); color: var(--green); border-color: var(--green); }
+.learning-grid.learning-list { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.learning-list .learning-card-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 18px 22px; }
+.learning-list h3 { margin-block: 4px; grid-column: 1; }
+.learning-list .learning-card-meta, .learning-list .learning-description, .learning-list .learning-card-category, .learning-list .learning-card-date { grid-column: 1; margin: 0; }
+.learning-list .learning-card-actions { grid-column: 2; grid-row: 1 / span 5; align-self: center; }
+.learning-drive-description { white-space: pre-line; }
+@media (max-width: 640px) {
+  .learning-list .learning-card-body { display: flex; }
+  .learning-list .learning-card-actions { margin-top: 12px; }
+  .learning-sync-toolbar { align-items: flex-start; }
+}
 .learning-description { font-size: 1rem; line-height: 1.8; margin-bottom: 16px; }
 .learning-card-category { font-size: .9375rem; color: var(--green); margin-top: auto; }
 .learning-tags { display: flex; flex-wrap: wrap; gap: 6px 10px; list-style: none; padding: 0; margin-block: 10px; font-size: .875rem; color: var(--body); }

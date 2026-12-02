@@ -17,7 +17,7 @@
 
 詳細來源見 [查證紀錄](docs/health-tools-review.md)。
 
-本專案使用 Next.js App Router + TypeScript + Tailwind CSS 4，以 Markdown 管理文章。公開文章與工具預先產生，學習資源透過伺服器端共用密碼保護；無資料庫、會員、廣告或追蹤分析。密碼設定及資源維護見 [學習資源說明](docs/learning-resources.md)。
+本專案使用 Next.js App Router + TypeScript + Tailwind CSS 4，以 Markdown 管理文章。公開文章與工具預先產生，學習資源由 Google Drive 指定根目錄自動同步，無需登入；無資料庫、會員、廣告或追蹤分析。Drive 唯讀憑證設定及資源維護見 [學習資源說明](docs/learning-resources.md)。
 
 ## 本機執行
 
@@ -36,11 +36,11 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm test:export
-pnpm test:access
+pnpm test:learning
 pnpm preview
 ```
 
-`pnpm build` 產出 `.next/`，`pnpm preview` 使用 `next start` 在本機 3000 埠預覽。若 dev 仍執行中，請先停止再啟動 preview。學習資源需設定伺服器環境變數 `LEARNING_PASSWORD_HASH`；未設定時不開放登入。部署到 Vercel 等支援 Next.js 伺服器的服務，不能再僅上傳 `out/`。
+`pnpm build` 產出 `.next/`，`pnpm preview` 使用 `next start` 在本機 3000 埠預覽。若 dev 仍執行中，請先停止再啟動 preview。學習資源需設定三項伺服器端 Google Drive 環境變數，詳見維護說明；未設定時顯示設定中。部署到 Vercel 等支援 Next.js 伺服器的服務，不能再僅上傳 `out/`。
 
 ## 頁面與功能
 
@@ -123,7 +123,7 @@ references:
 
 ## Vercel 部署
 
-目前網站沿用 Vercel Next.js 部署，`vercel.json` 不再指定 `out`，由平台處理預先產生頁面及伺服器路由。連結正確專案後，設定 production Secret `LEARNING_PASSWORD_HASH` 並重新部署。未登入時學習資源只回傳登入入口；直接開啟資源頁及 RSC 預載同樣驗證。
+目前網站沿用 Vercel Next.js 部署，`vercel.json` 不再指定 `out`，由平台處理預先產生頁面及伺服器路由。連結正確專案後，設定 production 的 Google Drive Root Folder ID、Service Account email 與 private key 後重新部署。後續檔案變動透過 600 秒快取及手動同步反映，不需再部署；根目錄外 File ID 不可讀取。
 
 舊的 Cloudflare Pages 靜態輸出流程不再適用。若要改用其他平台，必須支援 Next.js 的伺服器路由、Cookie 及 Proxy，不能只搬移靜態檔案。
 
