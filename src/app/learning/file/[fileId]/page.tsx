@@ -23,5 +23,23 @@ export default async function LearningFilePage({ params }: Props) {
   }
   const catalog = state.catalog!;
   const trail = file.pathIds.filter(id => id !== catalog.rootId).map(id => ({ label: catalog.folders.find(folder => folder.id === id)!.name, href: `/learning/folder/${id}/` }));
-  return <div className="container page-space learning-page"><Breadcrumbs items={[{ label: "學習資源", href: "/learning/" }, ...trail, { label: file.title }]} /><article className="learning-resource"><header className="learning-resource-header"><p className="eyebrow">{file.fileType}{formatFileSize(file.size) && ` · ${formatFileSize(file.size)}`}</p><h1>{file.title}</h1>{file.description && <p className="learning-resource-description learning-drive-description">{file.description}</p>}<dl className="learning-resource-details"><div><dt>建立時間</dt><dd><time dateTime={file.createdAt}>{file.createdAt.slice(0, 10)}</time></dd></div><div><dt>最後更新</dt><dd><time dateTime={file.updatedAt}>{file.updatedAt.slice(0, 10)}</time></dd></div></dl><div className="learning-resource-actions">{file.downloadUrl ? <a className="button" href={file.downloadUrl} target="_blank" rel="noopener noreferrer">{file.mimeType.startsWith("application/vnd.google-apps.") ? "匯出下載" : "下載檔案"}<span className="sr-only">（另開視窗）</span></a> : <p>此檔案未提供下載；可於 Google Drive 檢視可用選項。</p>}<Link className="button secondary" href="/learning/">返回學習資源</Link></div></header><ResourcePreview title={file.title} embedUrl={file.previewUrl} openUrl={file.openUrl} /><p className="learning-preview-help">預覽與下載仍依 Google Drive 分享權限提供；若要求登入或無法顯示，請使用外部開啟。</p></article></div>;
+  return <div className="container page-space learning-page">
+    <Breadcrumbs items={[{ label: "學習資源", href: "/learning/" }, ...trail, { label: file.title }]} />
+    <article className="learning-resource">
+      <header className="learning-resource-header">
+        <p className="eyebrow">{file.fileType}{formatFileSize(file.size) && ` · ${formatFileSize(file.size)}`}</p>
+        <h1>{file.title}</h1>
+        {file.description && <p className="learning-resource-description learning-drive-description">{file.description}</p>}
+        <dl className="learning-resource-details">
+          <div><dt>建立時間</dt><dd><time dateTime={file.createdAt}>{file.createdAt.slice(0, 10)}</time></dd></div>
+          <div><dt>最後更新</dt><dd><time dateTime={file.updatedAt}>{file.updatedAt.slice(0, 10)}</time></dd></div>
+        </dl>
+      </header>
+      <ResourcePreview key={file.id} title={file.title} embedUrl={file.previewUrl} openUrl={file.openUrl} />
+      <div className="learning-resource-actions">
+        {file.downloadUrl ? <a className="button" href={file.downloadUrl} target="_blank" rel="noopener noreferrer">{file.mimeType.startsWith("application/vnd.google-apps.") ? "匯出下載" : "下載檔案"}<span className="sr-only">（另開視窗）</span></a> : <p>此檔案未提供下載；可於 Google Drive 檢視可用選項。</p>}
+        <Link className="button secondary" href="/learning/">返回學習資源</Link>
+      </div>
+    </article>
+  </div>;
 }

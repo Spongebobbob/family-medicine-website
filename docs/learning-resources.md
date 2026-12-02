@@ -73,7 +73,7 @@ Service Account 可讀 **不代表匿名訪客可讀檔案**。網站不代理�
 - PDF、PPT/PPTX、DOC/DOCX、XLS/XLSX、圖片及其他一般檔案：Google Drive file preview。
 - Google Docs／Slides／Sheets：對應 Google 文件預覽，原生檔案的下載使用 API 實際提供的 Office 格式或 PDF exportLinks。
 - 不支援的原生格式：外部開啟，只有 API 確認 canDownload 且提供有效連結時才顯示下載。
-- iframe 使用點擊後載入；若空白、登入要求或不支援，始終保留 Google Drive 外部開啟及可用的下載選項。
+- 檔案頁開啟後直接載入 Google Drive iframe，無需點擊載入按鈕；保留預覽標題旁的外部開啟入口。下載／匯出及返回學習資源按鈕位於預覽下方。
 - API 能確認 Service Account 的下載能力，不能保證匿名訪客同樣可下載；仍需實測 Drive 共用設定、瀏覽器、流量限制及病毒掃描頁面。
 
 ## 6. 快取、自動同步、手動同步與錯誤

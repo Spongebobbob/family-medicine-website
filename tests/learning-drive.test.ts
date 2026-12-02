@@ -174,7 +174,7 @@ test("configuration accepts only a grounded folder and dedicated server-side ser
   assert.equal(value?.rootId, root); assert.ok(value?.privateKey.includes("\n"));
 });
 
-test("resource browser and preview render accessible SSR content with no login, unsafe descriptions or eager iframe", async () => {
+test("resource browser escapes unsafe descriptions and preview loads automatically with an external fallback", async () => {
   const catalog = await scanDriveTree(root, fixture().request);
   catalog.files[0].title = "<script>bad</script>";
   const router = { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch: async () => {} } as unknown as AppRouterInstance;
@@ -182,5 +182,6 @@ test("resource browser and preview render accessible SSR content with no login, 
   assert.match(html, /同步資源/); assert.match(html, /最後同步/); assert.match(html, /\/learning\/file\//);
   assert.doesNotMatch(html, /<script>bad|type="password"/);
   const preview = renderToStaticMarkup(createElement(ResourcePreview, { title: "測試檔案", embedUrl: "https://drive.google.com/file/d/test-id/preview", openUrl: "https://drive.google.com/file/d/test-id/view" }));
-  assert.doesNotMatch(preview, /<iframe/); assert.match(preview, /外部開啟/);
+  assert.match(preview, /<iframe[^>]+loading="eager"/); assert.match(preview, /外部開啟/);
+  assert.doesNotMatch(preview, /載入 Google Drive 預覽|瀏覽器無法可靠偵測/);
 });
