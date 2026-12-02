@@ -5,6 +5,7 @@ import { unstable_cache, revalidateTag } from "next/cache";
 import { createDriveTransport, readDriveConfig, scanDriveTree, verifiedDriveFile, type DriveTransport } from "./learning-drive-api";
 import { LearningSync, syncSeconds } from "./learning-sync";
 import type { DriveCatalog, DriveCatalogState } from "./learning-drive-model";
+import { requireLearningAccess } from "./learning-access";
 
 let active: { key: string; sync: LearningSync; read: () => Promise<DriveCatalog>; error: () => string | undefined; request: DriveTransport } | undefined;
 function service() {
@@ -41,6 +42,9 @@ function service() {
 }
 
 export async function loadDriveCatalog(force = false): Promise<DriveCatalogState> {
+  // Check before any cache read or Drive request, including metadata rendering.
+  // This stays outside unstable_cache; sessions never become shared cache data.
+  await requireLearningAccess();
   const current = service();
   if (!current) return { catalog: null, configured: false };
   try {

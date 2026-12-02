@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -8,24 +8,47 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createPasswordHash } from "../src/lib/learning-session.ts";
 
-async function server(port: number, env: Record<string, string>, preload = false) {
-  const child = spawn(process.execPath, [...(preload ? ["--import", pathToFileURL(path.resolve("tests/fixtures/drive-preload.mjs")).href] : []), "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], { env: { ...process.env, ...env }, stdio: "ignore", windowsHide: true });
+async function server(port: number, env: Record<string, string>, preload = false, authenticate = true) {
+  const password = randomBytes(24).toString("hex");
+  const child = spawn(process.execPath, [...(preload ? ["--import", pathToFileURL(path.resolve("tests/fixtures/drive-preload.mjs")).href] : []), "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], { env: { ...process.env, LEARNING_PASSWORD_HASH: createPasswordHash(password), ...env }, stdio: "ignore", windowsHide: true });
   const base = `http://127.0.0.1:${port}`;
-  const request = (url: string, init: RequestInit = {}) => fetch(base + url, { redirect: "manual", ...init });
+  let cookie = "";
+  const raw = (url: string, init: RequestInit = {}) => fetch(base + url, { redirect: "manual", ...init });
+  const request = (url: string, init: RequestInit = {}) => {
+    const headers = new Headers(init.headers);
+    if (cookie) headers.set("Cookie", cookie);
+    return raw(url, { ...init, headers });
+  };
   let ready = false;
   for (let i = 0; i < 150; i++) {
     if (child.exitCode !== null) throw new Error("Test server exited");
-    try { if ((await request("/learning/")).status === 200) { ready = true; break; } } catch {}
+    try { if ((await raw("/access/learning/")).status === 200) { ready = true; break; } } catch {}
     await delay(200);
   }
   if (!ready) { child.kill(); throw new Error("Test server not ready"); }
-  return { base, request, close: async () => { const exited = once(child, "exit"); child.kill(); await exited; } };
+  if (authenticate) {
+    const login = await raw("/access/learning/session/", { method: "POST", headers: { Origin: base }, body: new URLSearchParams({ password }) });
+    if (login.status !== 303 || !login.headers.get("set-cookie")) { child.kill(); throw new Error("Test login failed"); }
+    assert.match(login.headers.get("set-cookie")!, /HttpOnly/i);
+    assert.match(login.headers.get("set-cookie")!, /SameSite=strict/i);
+    cookie = login.headers.get("set-cookie")!.split(";")[0];
+  }
+  return { base, request, raw, close: async () => { const exited = once(child, "exit"); child.kill(); await exited; } };
 }
 
-test("public learning handles missing config, noindex, old URLs, request validation and rate limits without affecting public pages", async () => {
+test("password-protected learning retains Drive setup, noindex, old URLs, request validation and rate limits", async () => {
   const app = await server(3187, { GOOGLE_DRIVE_ROOT_FOLDER_ID: "", GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL: "", GOOGLE_DRIVE_PRIVATE_KEY: "" });
   try {
+    for (const url of ["/learning/", "/learning/file/1DR9JHFcvDR4JxV8iYmv2K78LSdH0roSZ/", "/learning/?_rsc"]) {
+      const denied = await app.raw(url, { headers: { RSC: "1", "x-middleware-subrequest": "src/proxy" } });
+      assert.equal(denied.status, 307); assert.match(denied.headers.get("location")!, /\/access\/learning\//);
+      assert.doesNotMatch(await denied.text(), /健檢腹部超音波|drive.google.com/);
+    }
+    assert.equal((await app.raw("/api/learning/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
+    const wrong = await app.raw("/access/learning/session/", { method: "POST", headers: { Origin: app.base }, body: new URLSearchParams({ password: "incorrect" }) });
+    assert.equal(wrong.status, 303); assert.match(wrong.headers.get("location")!, /error=password/); assert.equal(wrong.headers.get("set-cookie"), null);
     const response = await app.request("/learning/"); const html = await response.text();
     assert.equal(response.status, 200); assert.match(html, /學習資源正在設定中/); assert.doesNotMatch(html, /type="password"/);
     assert.match(response.headers.get("cache-control") || "", /no-store/);
@@ -39,9 +62,12 @@ test("public learning handles missing config, noindex, old URLs, request validat
     assert.equal((await app.request("/learning/file/bad/")).status, 404);
     const old = await app.request("/learning/abdominal-ultrasound-20260827/");
     assert.equal(old.status, 308); assert.match(old.headers.get("location")!, /\/learning\/file\/1DR9JHF/);
-    assert.equal((await app.request("/access/learning/")).status, 308);
+    assert.equal((await app.request("/access/learning/")).status, 307);
     assert.doesNotMatch(await (await app.request("/sitemap.xml")).text(), /\/learning\//);
     for (const url of ["/", "/articles/hyperuricemia/", "/tools/egfr/"]) assert.equal((await app.request(url)).status, 200, url);
+    const logout = await app.request("/access/learning/session/", { method: "POST", headers: { Origin: app.base }, body: new URLSearchParams({ action: "logout" }) });
+    assert.equal(logout.status, 303); assert.match(logout.headers.get("set-cookie")!, /Max-Age=0/);
+    assert.equal((await app.raw("/learning/")).status, 307);
   } finally { await app.close(); }
 });
 
@@ -65,6 +91,12 @@ test("real Next Data Cache and routes update from a simulated Drive without depl
     assert.ok(html.includes("測試教材原名.pdf"), "configured server reads the simulated Drive tree"); assert.match(html, /家庭醫學/); assert.doesNotMatch(html, /fixture-access-token|BEGIN PRIVATE KEY|fixture@unit-test/);
     assert.equal((await app.request(`/learning/folder/${folder}/`)).status, 200);
     const fileHtml = await (await app.request(`/learning/file/${file}/`)).text(); assert.match(fileHtml, /測試教材原名.pdf/);
+    // A warmed catalogue must still be inaccessible without a valid session.
+    for (const url of ["/learning/", `/learning/file/${file}/`, `/learning/folder/${folder}/`, "/learning/?_rsc"]) {
+      const denied = await app.raw(url, { headers: { RSC: "1", "Next-Router-Prefetch": "1" } });
+      assert.equal(denied.status, 307); assert.doesNotMatch(await denied.text(), /測試教材原名|模擬資料非真實教材|drive.google.com/);
+    }
+    assert.equal((await app.raw("/api/learning/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
     assert.equal((await app.request("/learning/file/outside-secret-000/")).status, 404);
     const manual = () => app!.request("/api/learning/sync/", { method: "POST", headers: { Origin: app!.base } });
     assert.equal((await manual()).status, 429);
@@ -100,4 +132,15 @@ test("real Next Data Cache and routes update from a simulated Drive without depl
     if (app) await app.close();
     fs.unlinkSync(fixtureFile); fs.rmdirSync(dir);
   }
+});
+
+test("missing password configuration fails closed before any Drive data can be read", async () => {
+  const app = await server(3189, { LEARNING_PASSWORD_HASH: "", GOOGLE_DRIVE_ROOT_FOLDER_ID: "" }, false, false);
+  try {
+    const login = await (await app.raw("/access/learning/")).text();
+    assert.doesNotMatch(login, /type="password"/);
+    assert.equal((await app.raw("/learning/")).status, 307);
+    assert.equal((await app.raw("/api/learning/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
+    assert.equal((await app.raw("/access/learning/session/", { method: "POST", headers: { Origin: app.base }, body: new URLSearchParams({ password: "anything" }) })).status, 503);
+  } finally { await app.close(); }
 });

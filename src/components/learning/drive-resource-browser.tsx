@@ -33,6 +33,7 @@ export function DriveResourceBrowser({ initial, folderId }: { initial: DriveCata
     setSyncing(true); setMessage("");
     try {
       const response = await fetch("/api/learning/sync/", { method: "POST", signal: AbortSignal.timeout(60000) });
+      if (response.status === 401) { setState({ catalog: null, configured: true }); router.replace("/access/learning/"); return; }
       const result = await response.json() as DriveCatalogState & { error?: string };
       if (result.catalog) setState(result);
       if (!response.ok) setMessage(result.error || "學習資源尚未完成設定，請稍後再試。");

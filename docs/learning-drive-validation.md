@@ -53,3 +53,11 @@
 - 提交 `60e8c07` 已部署，Vercel 回報 READY。正式首頁、分類頁及檔案頁均 HTTP 200，列出真實簡報且維持 noindex；根目錄外 ID HTTP 404，衛教文章及 eGFR 工具 HTTP 200。
 - 未登入的 Google Drive 下載 HTTP 200，11,060,584 bytes；SHA-256 與原稿 `d46f86d8864d3b09a253f2734981db40f20f2f9750298ce545526bfedeef1f05` 一致。此為 HTTP 與內容完整性驗證，未冒稱已完成 iframe 的手機畫面目視。
 - 設定完成後回讀 IAM，網站 Service Account 僅保留 1 把 user-managed 正式 key。兩把本次設定／診斷使用過的臨時 key 均已撤銷。
+
+## 恢復專區密碼，保留 Drive 自動同步
+
+- 依使用者最新要求，恢復共用密碼登入。Vercel 重新產生同一密碼的加鹽雜湊，讓恢復前的登入 Cookie 失效；未將明碼或雜湊寫入 Git。
+- Proxy 保護全部 learning 頁面與 learning API；資料來源函式在讀取快取或 Drive 前再次驗證。同步 handler 另驗證 Cookie，未登入回傳 401，不回傳資源資料。
+- Cookie 為 HttpOnly、SameSite=Strict、正式 HTTPS 使用 Secure，12 小時到期；專區提供登出。登入可返回原先的檔案／分類頁，重新導向只允許站內 learning 路徑。
+- 同步快取、分類、穩定 File ID 頁面及 Google Drive 憑證維持原設定。Drive 已公開連結不受網站入口密碼保護。
+- 全站 lint、型別檢查、build、203 項單元測試、7 項公開頁面檢查及 3 項正式伺服器整合測試通過。整合測試涵蓋快取已存在時的匿名／RSC／預載阻擋、錯誤密碼、登出、缺少密碼設定封鎖，以及登入後的 Drive 同步與錯誤保留。

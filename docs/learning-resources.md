@@ -2,7 +2,7 @@
 
 ## 架構與操作
 
-網站沿用 Next.js App Router、TypeScript、Vercel 與現有品牌。衛教文章及健康工具維持原有功能。學習資源不再讀取手動 metadata，不需會員或密碼；舊登入入口導向 `/learning/`。所有學習頁及同步 API 為 noindex，並排除於 sitemap。**noindex 不是存取權限，檔名、說明及資源連結會公開呈現。**
+網站沿用 Next.js App Router、TypeScript、Vercel 與現有品牌。衛教文章及健康工具維持原有功能。學習資源不再讀取手動 metadata，採用伺服器端共用密碼；登入入口為 `/access/learning/`，登入有效 12 小時，可由專區內登出。所有學習頁及同步 API 為 noindex，並排除於 sitemap。**noindex 不是存取權限。專區頁面與同步 API 均需通過密碼驗證，但已公開的 Drive 連結仍可直接開啟。**
 
 - `/learning/`：全部分類、遞迴搜尋、格式篩選、檔名／建立時間／更新時間排序、卡片／清單、最近更新資源、同步按鈕。
 - `/learning/folder/[folderId]/`：分類、子分類、檔案數與階層麵包屑。分類頁預設搜尋當前分類及其子分類，也可勾選搜尋全部資源。
@@ -60,7 +60,7 @@ Google 對連結分享的檔案可能省略 `files.get` 的 parents 欄位。因
 
 初次設定／更換金鑰／更換根目錄需要重新部署，讓新的環境變數生效。**日後在同一根目錄內管理檔案不需要重新部署。** 根目錄、Service Account 或 key 改變會使用獨立快取，避免舊目錄混入新目錄。
 
-本機複製 `.env.example` 為已被 gitignore 排除的 `.env.local`，填入相同三項設定，再執行 `pnpm dev` 或 build／preview。`.env.example` 的憑證欄位保持空白。正式站不再使用 `LEARNING_PASSWORD_HASH`，可於 Vercel 移除舊變數。
+本機複製 `.env.example` 為已被 gitignore 排除的 `.env.local`，填入相同三項設定，再執行 `pnpm dev` 或 build／preview。`.env.example` 的憑證欄位保持空白。正式站亦需 `LEARNING_PASSWORD_HASH`：以隨機鹽值與 scrypt 保存共用密碼雜湊，不使用 NEXT_PUBLIC_。透過安全標準輸入執行 `pnpm exec tsx scripts/configure-learning-access.mts` 可設定 production Secret，重新部署後生效；變更雜湊會使舊登入失效。不要在命令列參數、Git 或對話輸入私鑰／密碼雜湊。
 
 ## 5. 公開預覽及下載
 
@@ -80,7 +80,7 @@ Service Account 可讀 **不代表匿名訪客可讀檔案**。網站不代理�
 
 「同步資源」呼叫唯讀同步 API，按鈕顯示「同步中…」。會先取得完整新目錄，成功才替換 Data Cache；失敗保留上次完整目錄並顯示提示。初次就失敗或快取不可用時顯示無法載入，不偽裝成空資料夾。600 秒背景重新驗證失敗時 Next 保留舊快取；顯示更新待完成／同步失敗提示。未設定 Service Account 時顯示設定中，不回退到舊 metadata。
 
-手動同步只接受同來源 POST，不接受可指定檔案或根目錄的參數。每個執行個體對訪客 IP 設一分鐘冷卻，上次成功快照的時間提供跨執行個體的一分鐘成功同步冷卻；同執行個體的重複同步合併。429 回應提供 Retry-After，失敗也會暫時退避。
+手動同步需有效的 HttpOnly 登入 Cookie，未登入回傳 401；只接受同來源 POST，不接受可指定檔案或根目錄的參數。每個執行個體對訪客 IP 設一分鐘冷卻，上次成功快照的時間提供跨執行個體的一分鐘成功同步冷卻；同執行個體的重複同步合併。429 回應提供 Retry-After，失敗也會暫時退避。
 
 **這不是具原子性的全域限流：冷啟動、同時失敗或多個執行個體仍可能重疊。** 如公開流量較大，請在 Vercel Firewall 加一條 path 等於 `/api/learning/sync/`、method POST、依 IP 一分鐘一次的 Rate Limit 規則（429）；此平台設定可提供跨執行個體保護，不需資料庫。規則方案及費用需依 Vercel 顯示確認，程式不會自行啟用付費服務。
 
@@ -89,7 +89,7 @@ Service Account 可讀 **不代表匿名訪客可讀檔案**。網站不代理�
 ## 7. 驗證步驟
 
 1. 建立「家庭醫學／超音波」兩層資料夾，放一份有授權的測試 PDF，以及 Office 或 Google 原生檔案。
-2. 開啟 `/learning/`，確認分類階層、數量、格式、搜尋及最近更新，切換卡片與清單。
+2. 開啟 `/learning/` 並先登入，確認分類階層、數量、格式、搜尋及最近更新，切換卡片與清單。
 3. 記錄檔案頁網址，重新命名檔案，等待快取重新驗證或按手動同步；標題改變，網址不變。
 4. 將檔案移至根目錄內其他子資料夾，確認分類更新。將檔案移出根目錄／移至垃圾桶，同步後列表移除，直接舊網址也不能取得檔案內容。
 5. 測試多於一頁的 listing、空資料夾、不同層級相同檔名。捷徑不應納入。

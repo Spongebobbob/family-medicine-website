@@ -17,7 +17,7 @@
 
 詳細來源見 [查證紀錄](docs/health-tools-review.md)。
 
-本專案使用 Next.js App Router + TypeScript + Tailwind CSS 4，以 Markdown 管理文章。公開文章與工具預先產生，學習資源由 Google Drive 指定根目錄自動同步，無需登入；無資料庫、會員、廣告或追蹤分析。Drive 唯讀憑證設定及資源維護見 [學習資源說明](docs/learning-resources.md)。
+本專案使用 Next.js App Router + TypeScript + Tailwind CSS 4，以 Markdown 管理文章。公開文章與工具預先產生，學習資源由 Google Drive 指定根目錄自動同步，採共用密碼保護；無資料庫、會員、廣告或追蹤分析。Drive 唯讀憑證設定及資源維護見 [學習資源說明](docs/learning-resources.md)。
 
 ## 本機執行
 

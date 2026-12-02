@@ -1,4 +1,6 @@
 .learning-page { max-width: 1160px; min-width: 0; overflow-wrap: anywhere; }
+.learning-session { display: flex; justify-content: flex-end; padding-top: 1.5rem; }
+.learning-session button { min-height: 44px; }
 .learning-intro { max-width: 780px; margin-bottom: 2rem; }
 .learning-intro h1, .learning-resource h1 { font-family: inherit; line-height: 1.45; }
 .learning-intro > p:not(.eyebrow) { font-size: 1.0625rem; line-height: 1.85; margin-top: 1rem; }
