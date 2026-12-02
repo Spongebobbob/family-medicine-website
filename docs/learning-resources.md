@@ -1,8 +1,8 @@
 # 醫學學習資源維護說明
 
-公開入口 `/learning/`，單筆資源 `/learning/<id>/`。適用醫學生、住院醫師與醫療專業人員，資料來源與一般民眾的衛教文章分開。
+密碼保護入口 `/learning/`，單筆資源 `/learning/<id>/`。適用醫學生、住院醫師與醫療專業人員，資料來源與一般民眾的衛教文章分開。
 
-本功能沿用 Next.js 靜態輸出、既有品牌及字體，不需要 Google Drive API、OAuth、資料庫、登入、密碼或後台。網站僅管理公開 metadata，PDF／PPT／Word 等原始檔案留在 Google Drive。此版不新增任何依賴套件。
+本功能沿用 Next.js、既有品牌及字體。學習資源使用伺服器端共用密碼驗證，其他公開文章與工具維持預先產生；部署需要 Next.js 伺服器（如 Vercel），不能再只部署 out/ 靜態檔案。網站僅管理 metadata，PDF／PPT／Word 原始檔案留在 Google Drive，不需要 API、OAuth、資料庫或新套件。
 
 ## 最短上架流程
 
@@ -106,7 +106,7 @@ https://drive.google.com/file/d/檔案ID/view?usp=sharing
 
 `src/lib/learning.ts` 處理驗證、搜尋／排序與連結解析；`learning-catalog.ts` 是資料讀取邊界。Google Drive 是目前的預設連結產生器，前端只接收正規化的連結。未來本地檔案、外部 URL、Cloudflare R2 等均可先以 previewUrl／downloadUrl 提供，不需改卡片。大量檔案仍放外部儲存，不放入 GitHub。
 
-本專區所有 metadata 都會送到公開前端，沒有登入或存取控制。不要把秘密金鑰、私人 Drive 連結、短效私人簽名 URL 或敏感資訊放入資料。未來若加入會員或私人資源，必須先於伺服器端建立授權與資料隔離，不可只把前端卡片藏起來。
+本專區 metadata 僅在專區密碼驗證後送到前端，不會靜態輸出學習資源頁。Git repository 及過往的公開版本不受此密碼保護；不要把秘密金鑰、私人憑證或敏感資訊放入資料。未來若加入會員或私人檔案，仍需建立檔案來源的授權與資料隔離。
 
 目前原網站沒有深色模式；本專區沿用現有配色變數與響應式斷點，沒有另建全站主題。
 
@@ -122,7 +122,7 @@ https://drive.google.com/file/d/檔案ID/view?usp=sharing
 
 專區初版的 CUA inventory 回報 `Local browser access is unavailable for this chat`；未宣稱完成手機或桌面實際畫面目視驗證。示範資料無真實檔案，不能據此確認正式檔案的實際預覽或下載權限；每次上架仍須另外檢查分享權限。
 
-本次驗證結果：全站 lint、型別檢查、195 項測試、68 頁靜態建置及 7 項匯出檢查皆通過。匯出檢查涵蓋單一 H1、canonical、JSON-LD、內部路由及錨點。沒有修改既有文章內容、工具計算、依賴套件或 Next.js 靜態輸出設定。
+初版驗證紀錄（加入密碼前）：全站 lint、型別檢查、195 項測試、68 頁靜態建置及 7 項匯出檢查皆通過。匯出檢查涵蓋單一 H1、canonical、JSON-LD、內部路由及錨點。密碼版本已改用伺服器部署，見下方說明。
 
 ### 首份正式教材：健檢腹部超音波
 
@@ -145,3 +145,14 @@ https://drive.google.com/file/d/檔案ID/view?usp=sharing
 - `tests/learning.test.ts`、`docs/learning-resources.md`
 
 參考：[Google Drive 共用設定](https://support.google.com/drive/answer/7166529)、[檔案瀏覽／下載欄位](https://developers.google.com/workspace/drive/api/reference/rest/v3/files)、[下載與匯出限制](https://developers.google.com/workspace/drive/api/guides/manage-downloads)、[resource key](https://developers.google.com/workspace/drive/api/guides/resource-keys)。本文僅參考連結行為，不串接 API。
+
+## 專區密碼與部署
+
+- 登入頁 `/access/learning/`；登入後可使用 `/learning/` 及其資源頁，12 小時後重新登入。學習資源頁面提供登出按鈕。
+- 伺服器環境變數 `LEARNING_PASSWORD_HASH` 保存隨機鹽值與 scrypt 雜湊，格式為 64 個十六進位字元、冒號、64 個十六進位字元。勿使用 `NEXT_PUBLIC_`，勿將明碼、雜湊或 Cookie 寫入 repository 或 log。
+- 執行 `pnpm exec tsx scripts/configure-learning-access.mts`，透過標準輸入提供新密碼（非命令列參數）。腳本產生雜湊並寫入目前連結的 Vercel production Secret；重新部署才生效。請透過安全輸入工具提供 stdin，避免會顯示輸入的終端。更換雜湊會讓所有舊登入失效。
+- 本機可用 `createPasswordHash` 產生自己的測試密碼雜湊，放在已忽略的 `.env.local`，執行 build / preview。缺少設定時關閉存取，不會放行。
+- Cookie 為 HttpOnly、SameSite=Strict，正式 HTTPS 使用 Secure；驗證簽章與到期時間，不在前端保存密碼。Proxy 和頁面／metadata 均驗證，私人 HTML / RSC 不做靜態輸出或共享快取。
+- 這是共用密碼，沒有個別使用者或權限管理。登入端有每個執行個體的基本嘗試次數限制，不是跨伺服器的完整防暴力破解服務。
+- **專區密碼不會變更 Drive 權限，也不能保護曾公開的 Git 歷史或已下載檔案。知道原始 Drive 連結的人仍可直接開啟。** 不要放病人資料或需嚴格保密的內容；如需檔案本身私密，需另行設計儲存及存取權限。
+- 驗證：`pnpm lint`、`pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm test:export`、`pnpm test:access`。`test:export` 現檢查 `.next/server/app` 中公開頁面的預先產生結果；`test:access` 啟動本機正式伺服器測試匿名阻擋、登入、登出與 RSC。

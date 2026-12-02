@@ -17,7 +17,7 @@
 
 詳細來源見 [查證紀錄](docs/health-tools-review.md)。
 
-本專案為可在本機運作的 MVP，使用 Next.js App Router + TypeScript + Tailwind CSS 4，以 Markdown 檔案管理文章，輸出純靜態網站。無付費 API、資料庫、會員、廣告或追蹤分析。內容仍保留待審閱與 noindex 設定；本機開發版本與既有公開版本分開管理。
+本專案使用 Next.js App Router + TypeScript + Tailwind CSS 4，以 Markdown 管理文章。公開文章與工具預先產生，學習資源透過伺服器端共用密碼保護；無資料庫、會員、廣告或追蹤分析。密碼設定及資源維護見 [學習資源說明](docs/learning-resources.md)。
 
 ## 本機執行
 
@@ -36,10 +36,11 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm test:export
+pnpm test:access
 pnpm preview
 ```
 
-`pnpm build` 產出 `out/`，`pnpm preview` 在本機 3000 埠預覽靜態產物。若 dev 仍執行中，請先停止再啟動 preview。本專案不使用 `next start`，因為已設定 `output: "export"`。
+`pnpm build` 產出 `.next/`，`pnpm preview` 使用 `next start` 在本機 3000 埠預覽。若 dev 仍執行中，請先停止再啟動 preview。學習資源需設定伺服器環境變數 `LEARNING_PASSWORD_HASH`；未設定時不開放登入。部署到 Vercel 等支援 Next.js 伺服器的服務，不能再僅上傳 `out/`。
 
 ## 頁面與功能
 
@@ -120,18 +121,11 @@ references:
 
 正式發布前由醫師確認文章、健康工具、個人資料、編輯政策與更正聯絡方式；調整全站預覽橫幅及首頁示範文案。政策頁目前明確說明尚無公開聯絡方式，未建立無法收信的表單。Open Graph 圖片在 `public/`，可替換為自己的素材。
 
-## Cloudflare Pages 靜態部署（文件說明，尚未執行）
+## Vercel 部署
 
-依 [Cloudflare 靜態 Next.js 官方指南](https://developers.cloudflare.com/pages/framework-guides/nextjs/deploy-a-static-nextjs-site/) 與 [Next.js 靜態輸出指南](https://nextjs.org/docs/app/guides/static-exports)：
+目前網站沿用 Vercel Next.js 部署，`vercel.json` 不再指定 `out`，由平台處理預先產生頁面及伺服器路由。連結正確專案後，設定 production Secret `LEARNING_PASSWORD_HASH` 並重新部署。未登入時學習資源只回傳登入入口；直接開啟資源頁及 RSC 預載同樣驗證。
 
-1. 將專案放入你自己的 GitHub 儲存庫。此工作目錄目前沒有設定遠端，不會自動推送。
-2. 在 Cloudflare Pages 連接該儲存庫；選擇 **Next.js (Static HTML Export)**。
-3. Build command：`pnpm build`；Build output directory：`out`；Root directory：專案根目錄。
-4. 建置環境使用 Node.js 24 與 pnpm 11（可設定 `NODE_VERSION=24`、`PNPM_VERSION=11.25.0`），讓平台依 lockfile 安裝依賴。
-5. 設定 `NEXT_PUBLIC_SITE_URL` 為實際網域。尚未通過審閱時保留 `INDEX_SITE=false`。這些是建置時變數，變更後必須重新 build。
-6. 確認頁面、文獻、canonical、404 與手機顯示後，再自行決定是否部署及開放索引。靜態輸出不需要 Workers adapter、資料庫、API key 或付費服務。
-
-Cloudflare Pages 可能在沒有頂層 `404.html` 時把網站視為 SPA；本專案有 Next.js 產生的 `out/404.html`，不應加入將所有路徑重寫到首頁的 SPA 規則。所有頁面使用尾斜線，靜態路徑對應 `index.html`。
+舊的 Cloudflare Pages 靜態輸出流程不再適用。若要改用其他平台，必須支援 Next.js 的伺服器路由、Cookie 及 Proxy，不能只搬移靜態檔案。
 
 ## 專案結構與限制
 

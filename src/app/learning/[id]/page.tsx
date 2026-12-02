@@ -5,15 +5,16 @@ import { ResourcePreview } from "@/components/learning/resource-preview";
 import { ResourceCard } from "@/components/learning/resource-card";
 import { getLearningResource, getLearningResources, learningCategories } from "@/lib/learning-catalog";
 import { pageMetadata } from "@/lib/seo";
+import { requireLearningAccess } from "@/lib/learning-access";
 
-export const dynamicParams = false;
-export function generateStaticParams() { return getLearningResources().map(resource => ({ id: resource.id })); }
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  await requireLearningAccess();
   const { id } = await params, resource = getLearningResource(id);
   if (!resource) return {};
-  return { ...pageMetadata(resource.title, resource.description, `/learning/${id}/`, resource.example), keywords: resource.tags };
+  return { ...pageMetadata(resource.title, resource.description, `/learning/${id}/`, resource.example), keywords: resource.tags, robots: { index: false, follow: false } };
 }
 export default async function LearningResourcePage({ params }: { params: Promise<{ id: string }> }) {
+  await requireLearningAccess();
   const { id } = await params, resource = getLearningResource(id);
   if (!resource) notFound();
   const category = learningCategories.find(category => category.id === resource.category)!;

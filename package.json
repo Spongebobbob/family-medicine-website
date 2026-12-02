@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "test:export": "node --test tests/export.test.mjs",
-    "preview": "node scripts/preview.mjs"
+    "preview": "node scripts/preview.mjs",
+    "test:access": "tsx --test tests/learning-access-http.mts"
   },
   "dependencies": {
     "gray-matter": "^4.0.3",
