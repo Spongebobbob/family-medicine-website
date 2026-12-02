@@ -1,5 +1,15 @@
 # Notion 整合驗證（2026-12-03，Asia/Taipei）
 
+## 最新啟用結果
+
+- 管理者已新增 Production `NOTION_API_KEY`；重新部署及加入安全診斷後，正式部署為 `dpl_CovmY3yh2cCYsTXTnRZZWnaRZxzC`（實作 `0fbde9c`），READY。
+- 真實雙來源同步回 200：Drive 成功讀取 6 份檔案；Notion 設定已生效，但官方 API 回 **404**，尚無可發布的完整筆記快照。需將指定根頁透過 Connections 授權給產生目前 API Key 的 Integration，並確認 workspace 相同。公開網址本身不代表 Integration 取得授權。
+- API 失敗分類只保留 HTTP 狀態及固定提示，不儲存或回傳 provider response body、token 或 headers；額外測試確認敏感內容不會出現在診斷。
+- 最新 lint、typecheck、build 通過；210 項單元、4 項 HTTP 及 7 項靜態輸出測試通過。
+- 原密碼／部署前 session、匿名 Notion 頁 307、media 401 及 Drive 預覽均維持原行為。沒有修改任何驗證設定或既有密碼、Drive 環境變數。
+
+## 初次部署紀錄（啟用憑證前）
+
 - 實作 commit：`a8b058b`；正式部署 `dpl_ETqmrNcUU193zVoRsWmrdwBevqRe`，Vercel READY，https://fmdoc.vercel.app 。
 - 原有密碼登入成功；部署前取得的 session 在部署後仍回 200。HttpOnly、SameSite=Strict、private/no-store 保持原狀。
 - 未登入 Notion 頁：307 回原登入入口；media API：401。原驗證模組、proxy、cookie、login/logout、LEARNING_PASSWORD_HASH 與三項 Drive 環境變數均未修改。
