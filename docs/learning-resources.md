@@ -1,17 +1,19 @@
 # 醫學學習資源：Google Drive 管理教學
 
+Notion 與既有 Drive 並存，設定與同步說明見 [Notion 維護文件](learning-notion.md)。既有密碼、session 與存取權限保持不變。
+
 ## 架構與操作
 
 網站沿用 Next.js App Router、TypeScript、Vercel 與現有品牌。衛教文章及健康工具維持原有功能。學習資源不再讀取手動 metadata，採用伺服器端共用密碼；登入入口為 `/access/learning/`，登入有效 12 小時，可由專區內登出。所有學習頁及同步 API 為 noindex，並排除於 sitemap。**noindex 不是存取權限。專區頁面與同步 API 均需通過密碼驗證，但已公開的 Drive 連結仍可直接開啟。**
 
-- `/learning/`：全部分類、最近更新資源、同步按鈕；手機自動使用清單，電腦使用卡片，無需手動切換。頁面最下方僅保留關鍵字搜尋，固定依最近更新排序，不顯示資源總數與排序說明列。
+- `/learning/`：全部分類、最近更新資源、同步按鈕；手機自動使用清單，電腦使用卡片，無需手動切換。頁面最下方僅保留關鍵字搜尋，可依來源、分類、格式與時間／標題排序，不顯示資源總數與排序說明列。
 - `/learning/folder/[folderId]/`：分類、子分類、檔案數與階層麵包屑；最下方的關鍵字搜尋涵蓋當前分類及其子分類。
 - `/learning/file/[fileId]/`：獨立檔案頁、Google Drive 預覽、外部開啟、下載或匯出連結。
 - `POST /api/learning/sync/`：同來源手動同步，不接受檔案或根目錄參數。
 
 首頁保留標題與最後同步時間，不顯示英文標語、介紹段落、同步頻率說明或重複的「全部資源」入口。關鍵字搜尋、同步按鈕與登出按鈕位於頁面下方；分類頁只保留頁首麵包屑，不再重複顯示路徑或「包含下層分類」檔案數說明。資源卡片以可點擊的檔名及可選說明呈現，不顯示格式、大小、分類、更新日期或操作按鈕；點檔名進入獨立資源頁後可預覽、下載。
 
-Google Drive 是唯一資源來源。指定根目錄：[衛教網站學習資料](https://drive.google.com/drive/folders/1btOmIpgUKUY65qxQY34dHXZn9fpqIYO7)。在其中建立資料夾作為分類，子資料夾作為子分類，檔名作為標題；Drive 的 description 作為網站說明。沒有 description 就不顯示說明，不自動捏造摘要或作者。
+Google Drive 是檔案資源來源。指定根目錄：[衛教網站學習資料](https://drive.google.com/drive/folders/1btOmIpgUKUY65qxQY34dHXZn9fpqIYO7)。在其中建立資料夾作為分類，子資料夾作為子分類，檔名作為標題；Drive 的 description 作為網站說明。沒有 description 就不顯示說明，不自動捏造摘要或作者。
 
 新增、重新命名、刪除、搬移檔案後不需修改程式或重新部署。搬到根目錄外或垃圾桶後，完整同步會移除資源。File ID 是穩定網址，重新命名及根目錄內搬移不會更換檔案網址；刪除後重新上傳會產生新 ID。資料夾也使用 ID，改名不會破壞分類網址。
 

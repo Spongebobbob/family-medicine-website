@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { generateKeyPairSync, randomBytes } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -41,12 +41,13 @@ async function server(port: number, env: Record<string, string>, preload = false
 test("password-protected learning retains Drive setup, noindex, old URLs, request validation and rate limits", async () => {
   const app = await server(3187, { GOOGLE_DRIVE_ROOT_FOLDER_ID: "", GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL: "", GOOGLE_DRIVE_PRIVATE_KEY: "" });
   try {
-    for (const url of ["/learning/", "/learning/file/1DR9JHFcvDR4JxV8iYmv2K78LSdH0roSZ/", "/learning/?_rsc"]) {
+    for (const url of ["/learning/", "/learning/file/1DR9JHFcvDR4JxV8iYmv2K78LSdH0roSZ/", "/learning/?_rsc", "/learning/notion/42338bef-6531-817e-9346-dde4eadd47e9/"]) {
       const denied = await app.raw(url, { headers: { RSC: "1", "x-middleware-subrequest": "src/proxy" } });
       assert.equal(denied.status, 307); assert.match(denied.headers.get("location")!, /\/access\/learning\//);
       assert.doesNotMatch(await denied.text(), /健檢腹部超音波|drive.google.com/);
     }
     assert.equal((await app.raw("/api/learning/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
+    assert.equal((await app.raw("/api/learning/notion/media/42338bef-6531-817e-9346-dde4eadd47e9/42338bef-6531-817e-9346-dde4eadd47e9/")).status, 401);
     const wrong = await app.raw("/access/learning/session/", { method: "POST", headers: { Origin: app.base }, body: new URLSearchParams({ password: "incorrect" }) });
     assert.equal(wrong.status, 303); assert.match(wrong.headers.get("location")!, /error=password/); assert.equal(wrong.headers.get("set-cookie"), null);
     const response = await app.request("/learning/"); const html = await response.text();
@@ -143,4 +144,48 @@ test("missing password configuration fails closed before any Drive data can be r
     assert.equal((await app.raw("/api/learning/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
     assert.equal((await app.raw("/access/learning/session/", { method: "POST", headers: { Origin: app.base }, body: new URLSearchParams({ password: "anything" }) })).status, 503);
   } finally { await app.close(); }
+});
+
+test("authenticated Notion pages, descendants and refreshed media coexist with Drive and isolate source failures", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fmdoc-notion-test-")), fixtureFile = path.join(dir, "fixture.json");
+  const root = randomUUID(), child = randomUUID(), heading = randomUUID(), image = randomUUID(), outside = randomUUID();
+  const text = (value: string) => [{ plain_text: value, annotations: { bold: true } }];
+  const page = (id: string, title: string, parent?: string) => ({ id, properties: { title: { type: "title", title: text(title) } }, parent: parent ? { page_id: parent } : { workspace: true }, created_time: "2026-12-01T00:00:00Z", last_edited_time: "2026-12-02T00:00:00Z" });
+  const state = { offset: 0, fail: false, notionFail: false, items: [
+    { id: "notion-test-drive-root", name: "Drive分類", mimeType: "application/vnd.google-apps.folder" },
+    { id: "notion-test-drive-file", name: "並存教材.pdf", parents: ["notion-test-drive-root"], mimeType: "application/pdf", createdTime: "2026-12-01T00:00:00Z", modifiedTime: "2026-12-02T00:00:00Z" },
+  ], pages: { [root]: page(root, "指定 Notion 根頁"), [child]: page(child, "子頁醫學筆記", root) }, children: {
+    [root]: [{ id: child, type: "child_page", child_page: { title: "子頁醫學筆記" } }],
+    [child]: [{ id: heading, type: "heading_1", heading_1: { rich_text: text("完整內文關鍵字") } }, { id: image, type: "image", image: { type: "file", file: { url: "https://example.com/old-signed" } } }],
+  }, blocks: { [image]: { id: image, parent: { page_id: child }, type: "image", image: { type: "file", file: { url: "https://example.com/fresh-signed" } } } } };
+  const save = () => fs.writeFileSync(fixtureFile, JSON.stringify(state)); save();
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+  let app: Awaited<ReturnType<typeof server>> | undefined;
+  try {
+    app = await server(3190, { FMDOC_TEST_DRIVE_FIXTURE: fixtureFile, GOOGLE_DRIVE_ROOT_FOLDER_ID: "notion-test-drive-root", GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL: "fixture@unit-test.iam.gserviceaccount.com", GOOGLE_DRIVE_PRIVATE_KEY: privateKey, NOTION_API_KEY: "notion-fixture-token-never-real", NOTION_ROOT_PAGE_IDS: root }, true);
+    const html = await (await app.request("/learning/")).text();
+    assert.match(html, /並存教材.pdf/); assert.match(html, /子頁醫學筆記/); assert.match(html, /完整內文關鍵字/);
+    assert.doesNotMatch(html, /notion-fixture-token|old-signed|fresh-signed|BEGIN PRIVATE KEY/);
+    const noteUrl = `/learning/notion/${child}/`, mediaUrl = `/api/learning/notion/media/${child}/${image}/`;
+    const note = await app.request(noteUrl); assert.equal(note.status, 200); assert.match(note.headers.get("cache-control")!, /private|no-store/);
+    const content = await note.text(); assert.match(content, /完整內文關鍵字/); assert.match(content, /筆記目錄/); assert.match(content, /在 Notion 開啟原文/);
+    assert.equal((await app.raw(noteUrl)).status, 307); assert.equal((await app.raw(mediaUrl)).status, 401);
+    const asset = await app.request(mediaUrl); assert.equal(asset.status, 302); assert.equal(asset.headers.get("location"), "https://example.com/fresh-signed"); assert.match(asset.headers.get("cache-control")!, /no-store/);
+    assert.equal((await app.request(`/learning/notion/${outside}/`)).status, 404);
+    assert.equal((await app.request(`/api/learning/notion/media/${child}/${outside}/`)).status, 404);
+    // A move outside the explicit tree is rejected immediately, before resync.
+    state.pages[child].parent = { page_id: outside }; save();
+    assert.equal((await app.request(noteUrl)).status, 404); assert.equal((await app.request(mediaUrl)).status, 404);
+    state.pages[child].parent = { page_id: root }; state.offset += 610000; state.notionFail = true; save();
+    const sync = await app.request("/api/learning/sync/", { method: "POST", headers: { Origin: app.base } });
+    assert.equal(sync.status, 200); const result = await sync.json();
+    assert.ok(result.catalog, JSON.stringify(result)); assert.ok(result.catalog.files.length); assert.ok(result.notion.catalog, JSON.stringify(result)); assert.ok(result.notion.catalog.notes.length); assert.match(result.notion.error, /失敗/);
+    assert.equal((await app.request("/learning/file/notion-test-drive-file/")).status, 200);
+    // Recovery replaces stale content, preserving stable page IDs.
+    state.offset += 610000; state.notionFail = false; state.pages[child].properties.title.title = text("重新命名子頁"); save();
+    await app.request("/api/learning/sync/", { method: "POST", headers: { Origin: app.base } });
+    let updated = "";
+    for (let i = 0; i < 20; i++) { updated = await (await app.request(noteUrl)).text(); if (updated.includes("重新命名子頁")) break; await delay(100); }
+    assert.match(updated, /重新命名子頁/);
+  } finally { if (app) await app.close(); fs.unlinkSync(fixtureFile); fs.rmdirSync(dir); }
 });

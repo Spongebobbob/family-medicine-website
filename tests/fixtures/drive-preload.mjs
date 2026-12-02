@@ -12,6 +12,16 @@ Object.defineProperty(performance, "timeOrigin", { configurable: true, get: () =
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, options) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);
+  if (url.hostname === "api.notion.com") {
+    const state = fixture();
+    if ((options?.method || "GET") !== "GET") throw new Error("Notion must remain read-only");
+    if (state.notionFail) return Response.json({}, { status: 403 });
+    const parts = url.pathname.split("/");
+    const id = parts[3];
+    if (parts[2] === "pages") return state.pages?.[id] ? Response.json(state.pages[id]) : Response.json({}, { status: 404 });
+    if (parts[4] === "children") return Response.json(url.searchParams.has("start_cursor") ? { results: state.children?.[id] || [] } : { results: [], has_more: true, next_cursor: "fixture-page-2" });
+    return state.blocks?.[id] ? Response.json(state.blocks[id]) : Response.json({}, { status: 404 });
+  }
   if (["oauth2.googleapis.com", "www.googleapis.com"].includes(url.hostname)) {
     const state = fixture();
     if (url.pathname.includes("token")) return Response.json({ access_token: "fixture-access-token-not-a-real-secret", token_type: "Bearer", expires_in: 3600 });

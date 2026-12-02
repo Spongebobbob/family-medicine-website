@@ -2,12 +2,12 @@ import type { DriveCatalog } from "./learning-drive-model";
 
 export const syncSeconds = 600;
 export class SyncCooldown extends Error { constructor(public retryAfter: number) { super("Sync cooldown"); } }
-export type CatalogStore = { read: () => Promise<DriveCatalog>; write: (catalog: DriveCatalog) => Promise<void> };
-export class LearningSync {
-  private pending: Promise<{ catalog: DriveCatalog; error?: string }> | null = null;
+export type CatalogStore<T = DriveCatalog> = { read: () => Promise<T>; write: (catalog: T) => Promise<void> };
+export class LearningSync<T extends { syncedAt: string } = DriveCatalog> {
+  private pending: Promise<{ catalog: T; error?: string }> | null = null;
   private retryAt = 0;
-  constructor(private store: CatalogStore, private fetchCatalog: () => Promise<DriveCatalog>, private now = () => Date.now()) {}
-  async refresh(): Promise<{ catalog: DriveCatalog; error?: string }> {
+  constructor(private store: CatalogStore<T>, private fetchCatalog: () => Promise<T>, private now = () => Date.now()) {}
+  async refresh(): Promise<{ catalog: T; error?: string }> {
     const previous = await this.store.read();
     const age = (this.now() - Date.parse(previous.syncedAt)) / 1000;
     if (age < 60) throw new SyncCooldown(Math.max(1, Math.ceil(60 - age)));
