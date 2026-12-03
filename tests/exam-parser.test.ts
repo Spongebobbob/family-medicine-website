@@ -94,6 +94,9 @@ test("numbered stem sub-statements do not create a false duplicate or split away
   assert.deepEqual(age.questions.map(q => q.number), [83, 84]);
   assert.match(age.questions[0].stem, /^48 歲/);
   assert.match(age.questions[0].stem, /2\. 第二個原始條件/);
+  const singleItem = parse(`${q(3)}\n(D)123. 以下為原文中的一份完整條件？\n3. 這是題內的原始第三點。\n(A)甲(B)乙(C)丙(D)丁\n${q(124)}`);
+  assert.deepEqual(singleItem.questions.map(q => q.number), [3, 123, 124]);
+  assert.match(singleItem.questions[1].stem, /3\. 這是題內/);
 });
 
 test("equivalent labelled options merge without changing the retained source order or English word boundaries", () => {
@@ -154,4 +157,57 @@ test("combination statements keep bare A/B labels in the stem and retain the bra
   assert.match(result.questions[0].stem, /A\. 條件甲 B\. 條件乙/);
   assert.deepEqual(result.questions[0].options.map(o => o.key), ["A", "C", "B", "D"]);
   assert.equal(result.questions[0].options[0].text, "A+B");
+});
+
+test("plain-number stem lists and damaged numeric option fragments never steal earlier question IDs", () => {
+  const text = `${q(1, "")}\n${q(2, "")}\n27. 以下為含有原始列點的合成題幹？\n1. 條件甲\n2. 條件乙\n3. 條件丙\n(A)甲(B)乙(C)丙(D)丁\n${q(28, "")}\n50. 以下為原始選項標記受損的合成題幹？\n1. 4%\n(B)14%(C)24%(D)34%\n${q(51, "")}\n72. 以下為原始數字選項受損的合成題幹？\n(A)2小時\n2. 5小時\n(C)3小時\n3. 5小時\n${q(73, "")}`;
+  const result = parseExamYear(catalog(note(1, "105", [paragraph(10, text)]), note(2, "答案", [paragraph(20, "1.D 2.D 27.D 28.D 50.D 51.D 72.D 73.D")])), 105, "105", id(1));
+  assert.ok(result.questions.some(q => q.number === 1));
+  assert.ok(result.questions.some(q => q.number === 2));
+  assert.match(result.questions.find(q => q.number === 27)!.stem, /1\. 條件甲/);
+  assert.ok(result.report.issues.some(i => i.number === 50));
+  assert.ok(result.report.issues.some(i => i.number === 72));
+  assert.equal(result.questions.some(q => [50, 72].includes(q.number)), false);
+  assert.equal(result.report.issues.some(i => [1, 2].includes(i.number || 0)), false);
+});
+
+test("inline next-number headers need complete surrounding option sets and an actual question stem", () => {
+  const text = `${q(12, "")}13．從事這份合成資料的核對時，下列何者符合條件？\n(A)甲(B)乙(C)丙(D)丁\n${q(14, "")}`;
+  const result = parseExamYear(catalog(note(1, "107", [paragraph(10, text)]), note(2, "答案", [paragraph(20, "12.D 13.C 14.A")])), 107, "107", id(1));
+  assert.deepEqual(result.questions.map(q => q.number), [12, 13, 14]);
+  assert.equal(result.questions[1].stem, "從事這份合成資料的核對時，下列何者符合條件？");
+  const decimal = parse(q(1, "(D)", "(A)甲(B)乙(C)丙(D)數字 1.5 與 2.5，不是題號"));
+  assert.equal(decimal.questions.length, 1);
+  const skipped = parseExamYear(catalog(note(1, "107", [paragraph(10, `${q(12, "")}14. 以下為不同的合成題幹？\n(A)甲(B)乙(C)丙(D)丁`)]), note(2, "答案", [paragraph(20, "12.D 14.A")])), 107, "107", id(1));
+  assert.equal(skipped.questions.length, 0);
+});
+
+test("visible unmatched option letters can be recognized without rewriting prose or filling missing letters", () => {
+  const result = parse("(C)1. 以下為括號格式異常的合成題幹？\n(A)甲選項\n(B)乙選項\n(C丙選項（原始附註）\n(D)丁選項");
+  assert.equal(result.questions.length, 1);
+  assert.equal(result.questions[0].options[2].text, "丙選項（原始附註）");
+  assert.ok(result.report.warnings.some(w => w.includes("缺右括號")));
+  const english = parse("(D)1. 以下為英文選項格式測試題幹？\n(A)Alpha\n(B)Beta\n(C)Gamma\n(DOne original choice");
+  assert.equal(english.questions[0].options[3].text, "One original choice");
+  for (const bad of ["(C型條件)", "(©丙選項", "(Dopamine", "沒有選項字母的段落"]) {
+    assert.equal(parse(`(C)1. 以下為不可推測選項字母的合成題幹？\n(A)甲\n(B)乙\n${bad}\n(D)丁`).questions.length, 0);
+  }
+});
+
+test("bounded damaged prefix runs remain unlocated instead of duplicating early IDs or inventing later IDs", () => {
+  const root = note(1, "111", [paragraph(10, `${q(2, "")}\n${q(11, "")}\n${q(2, "").replace("題幹", "受損片段甲題幹")}\n${q(3, "").replace("題幹", "受損片段乙題幹")}\n${q(14, "").replace("14.", "1\n4.")}`)]);
+  const result = parseExamYear(catalog(root, note(2, "答案", [paragraph(20, "2.D 11.D 12.A 13.B 14.C")])), 111, "111", id(1));
+  assert.deepEqual(result.questions.map(q => q.number), [2, 11, 14]);
+  assert.equal(result.report.unassignedRecords, 2);
+  assert.equal(result.report.quarantined, 0);
+  assert.ok(result.report.missing.includes(12)); assert.ok(result.report.missing.includes(13));
+  const unlocated = result.report.issues.filter(i => i.reasons.some(r => r.includes("前綴遺失")));
+  assert.equal(unlocated.length, 2);
+  assert.ok(unlocated.every(i => i.number === undefined && /原始印字題號：[23]\./.test(i.raw)));
+  assert.ok(unlocated[0].raw.includes("受損片段甲"));
+  for (const middle of [[2], [2, 4]]) {
+    const bad = parseExamYear(catalog(note(1, "111", [paragraph(10, `${q(2, "")}\n${q(11, "")}\n${middle.map(n => q(n, "").replace("題幹", "不同題幹")).join("\n")}\n${q(middle.length === 1 ? 13 : 14, "")}`)]), note(2, "答案", [paragraph(20, "2.D 4.D 11.D 13.D 14.D")])), 111, "111", id(1));
+    assert.equal(bad.report.unassignedRecords, 0);
+    assert.ok(bad.report.issues.some(i => i.number === 2 && i.reasons.some(r => r.includes("同號"))));
+  }
 });

@@ -21,12 +21,13 @@ export function ExamImportReport({ bank }: { bank: ExamBank }) {
       const groups = groupExamIssues(report);
       const pending = groups.filter(group => group[0].number && group[0].number > 0).length;
       return <details key={report.year}>
-        <summary>{report.year} 年：可練習 {report.imported} 題 · 待確認 {pending} 個題號 · 缺題號 {report.missing.length} 個{report.error ? " · 讀取異常" : ""}</summary>
+        <summary>{report.year} 年：可練習 {report.imported} 題 · 待確認 {pending} 個題號 · 缺題號 {report.missing.length} 個{!!report.unassignedRecords && ` · 無法定位 ${report.unassignedRecords} 筆`}{report.error ? " · 讀取異常" : ""}</summary>
         <p><a href={originalNote(report.pageId)} target="_blank" rel="noreferrer">開啟年度原文</a>{report.syncedAt && <> · 同步於 {report.syncedAt.replace("T", " ").slice(0, 19)} UTC</>}</p>
         {report.error && <p className="exam-notice">{report.error}</p>}
         {!!report.mergedDuplicates && <p>已合併 {report.mergedDuplicates} 筆完全一致的重複來源，涉及 {report.deduplicatedNumbers?.length || 0} 個題號：{report.deduplicatedNumbers?.join("、")}。這些題目不列為待確認。</p>}
         {report.warnings.map(warning => <p key={warning}>{warning}</p>)}
         {!!report.missing.length && <p>缺少原始題號：{report.missing.join("、")}（原文未找到可辨識題號，未補寫）</p>}
+        {!!report.unassignedRecords && <p>另有 {report.unassignedRecords} 筆原文片段無法確認題號，已排除抽題，全文與來源列於下方。這些片段可能對應上述缺題號，兩者不可相加當成額外題數。</p>}
         {groups.map(group => <details key={group[0].id}>
           <summary>{group[0].number && group[0].number > 0 ? `第 ${group[0].number} 題` : "未歸屬／無效題號內容"}：{[...new Set(group.flatMap(issue => issue.reasons))].join("；")}{group.length > 1 ? `（${group.length} 筆來源）` : ""}</summary>
           {group.map((issue, index) => <div key={issue.id}>
