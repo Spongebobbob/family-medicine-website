@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseExamYear, yearFromTitle } from "../src/lib/exam-parser";
+import { type NoteBlock, type NotionCatalog, type NotionNote } from "../src/lib/learning-notion-model";
+const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
+const paragraph = (n: number, text: string): NoteBlock => ({ id: id(n), parentId: id(1), type: "paragraph", text: [{ text, annotations: {} }], children: [] });
+const note = (n: number, title: string, blocks: NoteBlock[]): NotionNote => ({ id: id(n), parentId: null, pathIds: [id(1), id(n)], title, blocks, searchText: "", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-03T00:00:00Z" });
+const catalog = (...notes: NotionNote[]): NotionCatalog => ({ roots: [id(1)], notes, syncedAt: "2026-12-03T00:00:00Z" });
+const q = (n: number, prefix = "（D）", options = "（A）甲選項（B）乙選項（C）丙選項（D）丁選項") => `${prefix}${n}. 以下為格式測試題幹，請依原文作答？\n${options}`;
+const parse = (text: string) => parseExamYear(catalog(note(1, "114", [paragraph(10, text)])), 114, "114", id(1));
+
+test("exam parser preserves original medical-free test prose, same-line choices, case and bracket variants", () => {
+  const result = parse(`${q(1)}\n${q(2, "(c)")}\n${q(3, "（（Ｂ）")}`);
+  assert.deepEqual(result.questions.map(q => [q.id, q.answer]), [["114-1", "D"], ["114-2", "C"], ["114-3", "B"]]);
+  assert.deepEqual(result.questions[0].options.map(o => o.text), ["甲選項", "乙選項", "丙選項", "丁選項"]);
+  assert.equal(result.report.issues.length, 0);
+  assert.match(result.questions[0].source.url, /^https:\/\/www.notion.so\//);
+});
+test("separate answer pages parse every adjacent key, retain E, and never silently reorder options", () => {
+  const questionNote = note(1, "105", [paragraph(10, `${q(1, "", "(A)甲 (C)丙 (B)乙 (D)丁 (E)戊")}\n${q(2, "")}\n${q(3, "")}`)]);
+  const answers = note(2, "答案", [paragraph(20, "1.E   2.B   3.D")]);
+  const result = parseExamYear(catalog(questionNote, answers), 105, "105", id(1));
+  assert.equal(result.questions.length, 3);
+  assert.deepEqual(result.questions.map(q => q.answer), ["E", "B", "D"]);
+  assert.deepEqual(result.questions[0].options.map(o => o.key), ["A", "C", "B", "D", "E"]);
+  assert.ok(result.report.warnings.length); assert.equal(result.questions[1].source.answerUrl, `https://www.notion.so/${id(2).replaceAll("-", "")}`);
+});
+test("duplicates, missing numbers, conflicting or annotated keys and incomplete options are quarantined", () => {
+  const result = parseExamYear(catalog(note(1, "114", [paragraph(10, `${q(1)}\n${q(1)}\n${q(3)}\n${q(4, "")}\n${q(5, "(A)", "(A)甲(B)乙(D)丁")}`)]), note(2, "答案", [paragraph(20, "3.B 4.C*")])), 114, "114", id(1));
+  assert.equal(result.questions.length, 0);
+  assert.deepEqual(result.report.missing, [2]);
+  assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("重複題號"))));
+  assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("衝突"))));
+  assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("註記"))));
+  assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("選項"))));
+});
+test("clear split OCR question numbers can be read without changing prose; uncertain splits are flagged", () => {
+  const text = `${q(10)}\n1\n1． 以下為分行題號測試？\n(A)甲(B)乙(C)丙(D)丁\n${q(12)}`;
+  const result = parseExamYear(catalog(note(1, "112", [paragraph(10, text)]), note(2, "答案", [paragraph(20, "11.B")])), 112, "112", id(1));
+  assert.deepEqual(result.questions.map(q => q.number), [10, 11, 12]);
+  const uncertain = parse("1\n1. 以下為無前文可核對題號？\n(A)甲(B)乙(C)丙(D)丁");
+  assert.equal(uncertain.questions.length, 0); assert.ok(uncertain.report.issues.some(i => i.reasons.some(r => r.includes("分行題號"))));
+});
+test("tables and images keep their original question/option placement; explanations are only original text", () => {
+  const image: NoteBlock = { id: id(30), parentId: id(1), type: "image", text: [], children: [], media: true };
+  const table: NoteBlock = { id: id(31), parentId: id(1), type: "table", text: [], children: [{ id: id(32), parentId: id(31), type: "table_row", text: [], children: [], cells: [[{ text: "原表格", annotations: {} }]] }] };
+  const result = parseExamYear(catalog(note(1, "114", [paragraph(10, "（D）1. 以下為圖片與表格題目？"), image, paragraph(11, "(A)甲(B)乙"), table, paragraph(12, "(C)丙(D)丁\n解析：原始解析內容。\n" + q(2))])), 114, "114", id(1));
+  assert.equal(result.questions.length, 2); assert.equal(result.questions[0].explanation, "原始解析內容。");
+  assert.equal(result.questions[1].explanation, "");
+  assert.deepEqual(result.questions[0].assets.map(a => [a.block.type, a.position]), [["image", "stem"], ["table", "B"]]);
+});
+test("clinical decimals/sub-statements are not question headers and serious marker damage is not guessed", () => {
+  const result = parse(q(1, "(B)", "(A)數值 1.5 與 0.9 (B)甲 (C)乙 (D)丙"));
+  assert.equal(result.questions.length, 1);
+  for (const text of [q(1, "(F)"), q(1).replace("（C）", "（©）"), q(1).replace("甲選項", "�不可辨識"), q(1, "")]) assert.equal(parse(text).questions.length, 0);
+});
+test("substantive stem/answer changes produce a new version; whitespace-only changes do not", () => {
+  const a = parse(q(1)).questions[0], same = parse(q(1).replace("以下為", "以下為  ")).questions[0];
+  assert.notEqual(a.version, parse(q(1, "(B)")).questions[0].version);
+  assert.notEqual(a.version, parse(q(1).replace("題幹", "新版題幹")).questions[0].version);
+  assert.equal(a.version, parse(q(1)).questions[0].version);
+  assert.equal(a.version, same.version);
+});
+test("year discovery accepts future ROC years and explicit Gregorian years without hardcoding 105-114", () => {
+  for (const [title, year] of [["114", 114], ["民國115年考古題", 115], ["2025年度", 114], ["116家專考古", 116]] as const) assert.equal(yearFromTitle(title), year);
+  for (const title of ["答案", "題目", "2026-12-03", "101個練習方法"]) assert.equal(yearFromTitle(title), null);
+});

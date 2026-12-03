@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { NotionAnchors } from "@/components/learning/notion-anchors";
-import { notFound } from "next/navigation";
+import { examRootId } from "@/lib/exam-model";
+import { notFound, redirect } from "next/navigation";
 import { Breadcrumbs } from "@/components/layout";
 import { NotionContent, NotionToc } from "@/components/learning/notion-content";
 import { getVerifiedNote } from "@/lib/learning-notion";
@@ -13,7 +14,9 @@ export async function generateMetadata({ params }: { params: Promise<{ pageId: s
   return { ...pageMetadata(note?.title || "Notion 學習筆記", "醫學學習筆記", noteHref(pageId)), robots: { index: false, follow: false } };
 }
 export default async function NotionPage({ params }: { params: Promise<{ pageId: string }> }) {
-  const { pageId } = await params, { state, note, unavailable } = await getVerifiedNote(pageId);
+  const { pageId } = await params;
+  if (pageId.replaceAll("-", "").toLowerCase() === examRootId.replaceAll("-", "")) redirect("/learning/exam/");
+  const { state, note, unavailable } = await getVerifiedNote(pageId);
   if (!note) {
     if (!unavailable) notFound();
     return <div className="container page-space learning-page"><h1>Notion 筆記暫時無法載入</h1><p>{state.error || "請稍後再試。"}</p><Link href="/learning/">返回學習資源</Link></div>;

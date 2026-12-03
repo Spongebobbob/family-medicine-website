@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPasswordHash } from "../src/lib/learning-session.ts";
+import { examRootId } from "../src/lib/exam-model.ts";
 
 async function server(port: number, env: Record<string, string>, preload = false, authenticate = true) {
   const password = randomBytes(24).toString("hex");
@@ -198,5 +199,54 @@ test("authenticated Notion pages, descendants and refreshed media coexist with D
     let updated = "";
     for (let i = 0; i < 20; i++) { updated = await (await app.request(noteUrl)).text(); if (updated.includes("重新命名子頁")) break; await delay(100); }
     assert.match(updated, /重新命名子頁/);
+  } finally { if (app) await app.close(); fs.unlinkSync(fixtureFile); fs.rmdirSync(dir); }
+});
+
+test("exam bank uses the existing login, scoped recursive Notion source, protected media and per-year cache", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fmdoc-exam-test-")), fixtureFile = path.join(dir, "fixture.json");
+  const year = randomUUID(), questions = randomUUID(), answers = randomUUID(), textBlock = randomUUID(), image = randomUUID(), outside = randomUUID();
+  const rich = (text: string) => [{ plain_text: text, annotations: {} }];
+  const page = (id: string, title: string, parent?: string) => ({ id, properties: { title: { type: "title", title: rich(title) } }, parent: parent ? { page_id: parent } : { workspace: true }, created_time: "2026-12-01T00:00:00Z", last_edited_time: "2026-12-03T00:00:00Z" });
+  const state = { offset: 0, notionFail: false, items: [], pages: { [examRootId]: page(examRootId, "考古題"), [year]: page(year, "114", examRootId), [questions]: page(questions, "題目", year), [answers]: page(answers, "答案", year) }, children: {
+    [examRootId]: [{ id: year, type: "child_page", child_page: { title: "114" } }],
+    [year]: [{ id: questions, type: "child_page", child_page: { title: "題目" } }, { id: answers, type: "child_page", child_page: { title: "答案" } }],
+    [questions]: [{ id: textBlock, type: "paragraph", paragraph: { rich_text: rich("1. 以下為完全合成的解析測試題目？\n(A)測試甲(B)測試乙(C)測試丙(D)測試丁") } }, { id: image, type: "image", parent: { page_id: questions }, image: { type: "file", file: { url: "https://example.com/expired-test-url" } } }, { id: randomUUID(), type: "paragraph", paragraph: { rich_text: rich("2. 以下為第二個完全合成的測試題目？\n(A)甲(B)乙(C)丙(D)丁\n4. 此題選項缺失，不可進入練習。\n(A)甲(B)乙") } }],
+    [answers]: [{ id: randomUUID(), type: "paragraph", paragraph: { rich_text: rich("1.D 2.B 4.A") } }],
+  }, blocks: { [image]: { id: image, type: "image", parent: { page_id: questions }, image: { type: "file", file: { url: "https://example.com/newly-refreshed-test-image" } } } } };
+  const save = () => fs.writeFileSync(fixtureFile, JSON.stringify(state)); save();
+  let app: Awaited<ReturnType<typeof server>> | undefined;
+  try {
+    app = await server(3191, { FMDOC_TEST_DRIVE_FIXTURE: fixtureFile, GOOGLE_DRIVE_ROOT_FOLDER_ID: "", GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL: "", GOOGLE_DRIVE_PRIVATE_KEY: "", NOTION_API_KEY: `exam-only-fixture-token-${randomUUID()}`, NOTION_ROOT_PAGE_IDS: outside }, true);
+    for (const path of ["/learning/exam/", "/learning/exam/?_rsc"]) assert.equal((await app.raw(path, { headers: { RSC: "1" } })).status, 307);
+    for (const path of ["/api/learning/exam/", `/api/learning/exam/media/114/${image}/`]) assert.equal((await app.raw(path)).status, 401);
+    assert.equal((await app.raw("/api/learning/exam/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
+    const html = await (await app.request("/learning/exam/")).text();
+    assert.match(html, /每日五題/); assert.match(html, /錯題複習/); assert.doesNotMatch(html, /exam-only-fixture-token|測試甲/);
+    const bankResponse = await app.request("/api/learning/exam/"); assert.equal(bankResponse.status, 200);
+    assert.match(bankResponse.headers.get("cache-control")!, /no-store/); assert.match(bankResponse.headers.get("x-robots-tag")!, /noindex/);
+    const bank = await bankResponse.json(); assert.equal(bank.questions.length, 2); assert.equal(bank.questions[0].source.pageId, questions); assert.deepEqual(bank.questions.map((q: { id: string }) => q.id), ["114-1", "114-2"]);
+    assert.equal(bank.reports[0].imported, 2); assert.deepEqual(bank.reports[0].missing, [3]); assert.ok(bank.reports[0].quarantined);
+    assert.doesNotMatch(JSON.stringify(bank), /expired-test-url|exam-only-fixture-token/);
+    const media = await app.request(`/api/learning/exam/media/114/${image}/`);
+    assert.equal(media.status, 302); assert.equal(media.headers.get("location"), "https://example.com/newly-refreshed-test-image");
+    assert.equal((await app.request(`/api/learning/exam/media/114/${outside}/`)).status, 404);
+    assert.equal((await app.request(`/api/learning/exam/media/115/${image}/`)).status, 404);
+    state.blocks[image].parent = { page_id: outside }; save();
+    assert.equal((await app.request(`/api/learning/exam/media/114/${image}/`)).status, 404);
+    state.blocks[image].parent = { page_id: questions }; save();
+    assert.equal((await app.request("/api/learning/exam/sync/", { method: "POST", headers: { Origin: "https://evil.example" } })).status, 403);
+    assert.equal((await app.request("/api/learning/exam/sync/?root=outside", { method: "POST", headers: { Origin: app.base } })).status, 400);
+    const sync = () => app!.request("/api/learning/exam/sync/", { method: "POST", headers: { Origin: app!.base } });
+    assert.equal((await sync()).status, 200); assert.equal((await sync()).status, 429);
+    state.offset += 610000; state.notionFail = true; save();
+    const stale = await app.request("/api/learning/exam/"); assert.equal(stale.status, 200); assert.equal((await stale.json()).questions.length, 2);
+    // A complete empty root after a deletion is published, rather than kept as
+    // a successful non-empty bank forever. Personal state is only in the browser.
+    state.offset += 610000; state.notionFail = false; state.children[examRootId] = []; save();
+    await sync(); let removed;
+    for (let i = 0; i < 25; i++) { removed = await (await app.request("/api/learning/exam/")).json(); if (!removed.questions.length) break; await delay(100); }
+    assert.equal(removed.questions.length, 0);
+    assert.doesNotMatch(await (await app.request("/sitemap.xml")).text(), /\/learning\//);
+    assert.equal((await app.request("/tools/egfr/")).status, 200);
   } finally { if (app) await app.close(); fs.unlinkSync(fixtureFile); fs.rmdirSync(dir); }
 });

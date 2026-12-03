@@ -1,3 +1,4 @@
+import { examRootId } from "./exam-model";
 import { filterDriveResources, type DriveCatalog, type DriveFilters } from "./learning-drive-model";
 import { noteHref, type NotionCatalog } from "./learning-notion-model";
 export type ResourceSource = "all" | "drive" | "notion";
@@ -6,6 +7,7 @@ export function learningResults(drive: DriveCatalog | null, notion: NotionCatalo
   const terms = filters.query.normalize("NFKC").toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
   const names = new Map(notion?.notes.map(note => [note.id, note.title]));
   const notes = filters.source === "drive" || filters.folderId || filters.category?.startsWith("drive:") ? [] : (notion?.notes || []).filter(note => {
+    if (note.pathIds.includes(examRootId)) return false;
     if (filters.fileType && filters.fileType !== "Notion") return false;
     if (filters.category && !note.pathIds.includes(filters.category.replace(/^notion:/, ""))) return false;
     const text = [note.title, note.searchText, ...note.pathIds.map(id => names.get(id))].join(" ").normalize("NFKC").toLocaleLowerCase();
