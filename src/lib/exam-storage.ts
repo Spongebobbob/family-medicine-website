@@ -109,7 +109,9 @@ export function mergeProgress(local: ExamProgress, incoming: ExamProgress): Exam
     if (!old) { items[key] = value; continue; }
     const newest = value.updatedAt > old.updatedAt ? value : old;
     const changes = [...new Map([...old.changes, ...value.changes].map(c => [`${c.from}:${c.to}:${c.at}`, c])).values()].sort((a, b) => a.at.localeCompare(b.at));
-    items[key] = { ...newest, changes };
+    // A later note/favorite edit from an older tab must not roll back the last
+    // observed source version, whose timeline is separate from personal edits.
+    items[key] = { ...newest, version: changes.at(-1)?.to || newest.version, changes };
   }
   const daily = { ...local.daily };
   for (const [day, s] of Object.entries(incoming.daily)) daily[day] = daily[day] ? mergeSession(daily[day], s) : s;

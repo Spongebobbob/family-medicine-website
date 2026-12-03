@@ -67,6 +67,7 @@ LocalStorage 被封鎖、配額不足或寫入失敗會顯示提示，當頁暫�
 
 `tests/exam-parser.test.ts`：格式、分頁答案、E 選項、OCR、重複／缺題、圖表歸屬、版本。
 `tests/exam-progress.test.ts`：臺北跨日、每日固定與補題、確認一次、間隔、版本舊判定、統計、持久化、備份驗證、多分頁合併。
+`tests/exam-ui.test.ts`：以開發期 Happy DOM（不加入正式前端依賴）掛載真實 React 元件，測試確認前隱藏答案、選擇後不計次、確認後顯示正誤、實際 LocalStorage、筆記與收藏、卸載再掛載還原、JSON 匯出／匯入、無效備份不覆寫，以及來源更新保留歷史。這是元件 DOM 測試，不等同於實際手機／桌面瀏覽器視覺驗證。
 `tests/learning-http.mts`：真實 Next 路由、原登入回歸、題庫／同步／圖片匿名拒絕、固定來源、pagination、圖片移出拒絕、快照保留及刪除反映。
 
 執行 lint、typecheck、test、build、test:learning、test:export。正式匯入數與異常摘要另記錄於部署驗證文件，不把真實試題內文放進 repository。

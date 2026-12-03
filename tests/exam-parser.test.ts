@@ -18,7 +18,7 @@ test("exam parser preserves original medical-free test prose, same-line choices,
 });
 test("separate answer pages parse every adjacent key, retain E, and never silently reorder options", () => {
   const questionNote = note(1, "105", [paragraph(10, `${q(1, "", "(A)甲 (C)丙 (B)乙 (D)丁 (E)戊")}\n${q(2, "")}\n${q(3, "")}`)]);
-  const answers = note(2, "答案", [paragraph(20, "1.E   2.B   3.D")]);
+  const answers = note(2, "105答案", [paragraph(20, "1.E   2.B   3.D")]);
   const result = parseExamYear(catalog(questionNote, answers), 105, "105", id(1));
   assert.equal(result.questions.length, 3);
   assert.deepEqual(result.questions.map(q => q.answer), ["E", "B", "D"]);
@@ -64,4 +64,20 @@ test("substantive stem/answer changes produce a new version; whitespace-only cha
 test("year discovery accepts future ROC years and explicit Gregorian years without hardcoding 105-114", () => {
   for (const [title, year] of [["114", 114], ["民國115年考古題", 115], ["2025年度", 114], ["116家專考古", 116]] as const) assert.equal(yearFromTitle(title), year);
   for (const title of ["答案", "題目", "2026-12-03", "101個練習方法"]) assert.equal(yearFromTitle(title), null);
+});
+
+test("explicitly deleted or all-credit answer keys override a conflicting inline answer by quarantining it", () => {
+  for (const annotation of ["刪除", "刪題", "送分", "不計分"]) {
+    const result = parseExamYear(catalog(note(1, "108", [paragraph(10, q(1))]), note(2, "108答案", [paragraph(20, `1.${annotation}`)])), 108, "108", id(1));
+    assert.equal(result.questions.length, 0);
+    assert.ok(result.report.issues[0].reasons.some(reason => reason.includes("刪除或送分")));
+  }
+});
+
+test("combination statements keep bare A/B labels in the stem and retain the bracketed answer order", () => {
+  const result = parse("(D)1. 以下兩個合成條件何者符合？\nA. 條件甲 B. 條件乙\n(A) A+B (C)只有B (B)只有A (D)皆非");
+  assert.equal(result.questions.length, 1);
+  assert.match(result.questions[0].stem, /A\. 條件甲 B\. 條件乙/);
+  assert.deepEqual(result.questions[0].options.map(o => o.key), ["A", "C", "B", "D"]);
+  assert.equal(result.questions[0].options[0].text, "A+B");
 });

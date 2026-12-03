@@ -103,6 +103,8 @@ test("wrong-only and favorites queues respect sorting, source order and year sel
   assert.deepEqual(choosePractice(qs, p, "favorites", "seed"), [qs[2].id]);
   assert.deepEqual(choosePractice([...qs].reverse(), p, "year", "seed", 114), qs.map(q => q.id));
   assert.equal(choosePractice(qs, p, "year", "seed", 113).length, 0);
+  const older = { ...q(1), id: "113-1", year: 113 };
+  assert.deepEqual(choosePractice([older, ...qs], p, "year", "seed"), [...qs.map(q => q.id), older.id]);
 });
 test("storage reload/export/import preserves daily order, partial answers, notes and history across bank changes", () => {
   const store = new MemoryStorage(), qs = [q(1), q(2), q(3)]; let p = ensureDaily(newProgress("device"), qs, at);
@@ -139,4 +141,17 @@ test("invalid, inconsistent or hostile imports fail before stored data is change
   assert.throws(() => mergeProgress(p, conflicting));
   const quota = { getItem: () => null, setItem: () => { throw new Error("quota"); } };
   assert.throws(() => saveProgress(quota, p));
+});
+
+test("a newer personal note from an older tab cannot roll back observed question versions", () => {
+  const old = q(1), updated = { ...old, version: "2".repeat(64), answer: "B" as Choice };
+  const original = answer(newProgress("device"), old, "A");
+  const current = reconcileVersions(original, [updated], "2026-12-04T02:00:00.000Z");
+  const stale = JSON.parse(JSON.stringify(original)) as ExamProgress;
+  stale.items[old.id].note = "另一分頁較新的筆記"; stale.items[old.id].updatedAt = "2026-12-04T03:00:00.000Z";
+  const merged = mergeProgress(current, stale);
+  assert.equal(merged.items[old.id].version, updated.version);
+  assert.equal(merged.items[old.id].note, "另一分頁較新的筆記");
+  assert.equal(reconcileVersions(merged, [updated], "2026-12-04T04:00:00.000Z"), merged);
+  assert.equal(merged.attempts[0].correctAnswer, "D");
 });

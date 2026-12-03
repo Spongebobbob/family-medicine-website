@@ -61,15 +61,19 @@ function splitCandidates(note: NotionNote): { candidates: Candidate[]; orphans: 
   return { candidates, orphans };
 }
 export function parseExamYear(catalog: NotionCatalog, year: number, title: string, pageId: string): { questions: ExamQuestion[]; report: YearReport } {
-  const keys = new Map<number, { answers: string[]; url: string; flagged: boolean }>();
-  const answerPages = new Set(catalog.notes.filter(n => /^(?:參考)?(?:答案|解答)(?:\s|$)/.test(n.title.trim())).flatMap(n => catalog.notes.filter(child => child.pathIds.includes(n.id)).map(child => child.id)));
+  const keys = new Map<number, { answers: string[]; url: string; flagged: boolean; excluded?: boolean }>();
+  const answerPages = new Set(catalog.notes.filter(n => /^(?:(?:民國)?\d{3,4}(?:年|年度)?\s*)?(?:參考)?(?:答案|解答)(?:\s|$)/.test(n.title.normalize("NFKC").trim())).flatMap(n => catalog.notes.filter(child => child.pathIds.includes(n.id)).map(child => child.id)));
   const issues: ExamIssue[] = [], warnings: string[] = [];
   for (const note of catalog.notes.filter(n => answerPages.has(n.id))) {
     const text = structural(tokens(note).map(t => t.asset?.type === "table" ? t.asset.children.map(row => row.cells?.map(c => c.map(r => r.text).join("")).join(" ")).join("\n") : t.text).join("\n"));
     const re = /(?<![\dA-Za-z])(\d{1,3})\s*[.、:：)]?\s*\(?([A-Ea-e])\)?([*＊/／、或A-Ea-e]*)(?=$|\s|\d{1,3}[.、])/gm;
     for (const m of text.matchAll(re)) {
       const n = Number(m[1]), previous = keys.get(n), answer = m[2].toUpperCase();
-      keys.set(n, { answers: [...(previous?.answers || []), answer], url: originalNote(note.id), flagged: !!previous?.flagged || /[*＊/／、或A-Ea-e]/.test(m[3]) });
+      keys.set(n, { answers: [...(previous?.answers || []), answer], url: originalNote(note.id), flagged: !!previous?.flagged || /[*＊/／、或A-Ea-e]/.test(m[3]), excluded: previous?.excluded });
+    }
+    for (const m of text.matchAll(/(?<!\d)(\d{1,3})\s*[.、:：]\s*(?:刪除|刪題|送分|不計分)/g)) {
+      const n = Number(m[1]), previous = keys.get(n);
+      keys.set(n, { answers: previous?.answers || [], url: originalNote(note.id), flagged: true, excluded: true });
     }
   }
   const all: Candidate[] = [];
@@ -82,14 +86,20 @@ export function parseExamYear(catalog: NotionCatalog, year: number, title: strin
   const questions: ExamQuestion[] = [];
   for (const c of all) {
     const reasons = [...c.reasons], normalized = structural(c.raw), key = keys.get(c.number);
-    if ((grouped.get(c.number)?.length || 0) > 1) reasons.push("重複題號：所有同號題均隔離");
+    if ((grouped.get(c.number)?.length || 0) > 1) reasons.push("疑似重複題號：所有同號段落均隔離");
     const answers = new Set([...(c.answer ? [c.answer] : []), ...(key?.answers || [])]);
-    if (answers.size !== 1 || key?.flagged) reasons.push(answers.size > 1 ? "正確答案互相衝突" : "正確答案缺失或有註記，需人工確認");
+    if (key?.excluded) reasons.push("原始答案表註記刪除或送分，未納入抽題");
+    else if (answers.size !== 1 || key?.flagged) reasons.push(answers.size > 1 ? "正確答案互相衝突" : "正確答案缺失或有註記，需人工確認");
     const answer = [...answers][0];
     const explanation = /(?:^|\n)\s*(?:解析|詳解|解說)\s*[:：]?\s*/m.exec(normalized);
     const choiceEnd = explanation?.index ?? normalized.length;
     const body = normalized.slice(0, choiceEnd);
-    const markers = [...body.matchAll(/\(\s*([A-Ea-e])\s*\)|(?:^|[\s])([A-Ea-e])\s*[.、)](?!\d)/gm)];
+    let markers = [...body.matchAll(/\(\s*([A-Ea-e])\s*\)|(?:^|[\s])([A-Ea-e])\s*[.、)](?!\d)/gm)];
+    const parenthesized = markers.filter(m => !!m[1]);
+    const parentKeys = parenthesized.map(m => m[1].toUpperCase());
+    // In combination questions, bare A./B. statements belong to the stem when
+    // an unambiguous complete (A)-(D/E) answer set follows. Never shuffle them.
+    if ([4, 5].includes(parenthesized.length) && new Set(parentKeys).size === parenthesized.length && letters.slice(0, parenthesized.length).split("").every(key => parentKeys.includes(key))) markers = parenthesized;
     const optionKeys = markers.map(m => (m[1] || m[2]).toUpperCase());
     if (![4, 5].includes(markers.length) || !letters.slice(0, markers.length).split("").every(k => optionKeys.includes(k)) || new Set(optionKeys).size !== markers.length) reasons.push("選項缺漏、重複或標記不明確");
     const stemEnd = markers[0]?.index ?? choiceEnd;

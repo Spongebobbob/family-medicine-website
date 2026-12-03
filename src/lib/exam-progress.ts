@@ -89,7 +89,7 @@ export function choosePractice(questions: ExamQuestion[], progress: ExamProgress
   const summaries = new Map(candidates.map(q => [q.id, questionProgress(progress, q)]));
   if (mode === "wrong") candidates = candidates.filter(q => summaries.get(q.id)!.wrong > 0);
   if (mode === "favorites") candidates = candidates.filter(q => summaries.get(q.id)!.favorite);
-  if (mode === "year") return [...candidates].sort((a, b) => a.number - b.number).map(q => q.id);
+  if (mode === "year") return [...candidates].sort((a, b) => b.year - a.year || a.number - b.number).map(q => q.id);
   candidates = shuffled(candidates, seed);
   if (mode === "wrong") candidates.sort((a, b) => order === "wrong" ? summaries.get(b.id)!.wrong - summaries.get(a.id)!.wrong : (summaries.get(a.id)!.nextReview || "9999").localeCompare(summaries.get(b.id)!.nextReview || "9999"));
   return candidates.map(q => q.id);

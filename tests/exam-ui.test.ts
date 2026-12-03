@@ -1,0 +1,83 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createElement, act } from "react";
+import { Window } from "happy-dom";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { examStorageKey, type ExamBank, type ExamQuestion } from "../src/lib/exam-model";
+import { parseProgress } from "../src/lib/exam-storage";
+import { taipeiDay } from "../src/lib/exam-progress";
+
+test("exam UI hides answers, confirms exactly once, saves real LocalStorage and resumes after remount", async () => {
+  // In-memory component DOM, not a browser automation channel or live user page.
+  const win = new Window({ url: "https://fmdoc-component.test/learning/exam/" });
+  for (const name of ["document", "navigator", "Node", "HTMLElement", "HTMLInputElement", "HTMLTextAreaElement", "Event", "MouseEvent", "InputEvent", "StorageEvent", "File", "localStorage"]) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: (win as unknown as Record<string, unknown>)[name] });
+  Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: win });
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", { configurable: true, value: true });
+  Object.defineProperty(win.navigator, "locks", { configurable: true, value: { request: async (_name: string, callback: () => unknown) => callback() } });
+  const { createRoot } = await import("react-dom/client");
+  const { ExamApp } = await import("../src/components/learning/exam-app");
+  const questions: ExamQuestion[] = Array.from({ length: 6 }, (_, i) => ({ id: `114-${i + 1}`, year: 114, number: i + 1, stem: `純合成介面測試題目 ${i + 1}`, options: ["A", "B", "C", "D"].map(key => ({ key: key as "A" | "B" | "C" | "D", text: `合成選項${key}` })), answer: "D", explanation: "", assets: [], source: { pageId: "00000000-0000-0000-0000-000000000001", blockId: "00000000-0000-0000-0000-000000000002", url: "https://www.notion.so/00000000000000000000000000000001" }, version: "1".repeat(64) }));
+  const bank: ExamBank = { questions, reports: [{ year: 114, pageId: questions[0].source.pageId, title: "114", imported: 6, quarantined: 0, missing: [], issues: [], warnings: [], syncedAt: new Date().toISOString() }], syncedAt: new Date().toISOString(), partial: false };
+  const originalFetch = globalThis.fetch;
+  const originalCreateUrl = URL.createObjectURL, originalRevokeUrl = URL.revokeObjectURL, originalAnchorClick = win.HTMLAnchorElement.prototype.click;
+  globalThis.fetch = async () => Response.json(bank);
+  const router = { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch: async () => {} } as unknown as AppRouterInstance;
+  const container = document.createElement("div"); document.body.append(container);
+  let root = createRoot(container);
+  const mount = async () => { await act(async () => { root.render(createElement(AppRouterContext.Provider, { value: router }, createElement(ExamApp))); await new Promise(resolve => setTimeout(resolve, 25)); }); };
+  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
+  const saved = () => parseProgress(localStorage.getItem(examStorageKey)!);
+  const button = (label: string) => [...container.querySelectorAll("button")].find(b => b.textContent === label)!;
+  try {
+    await mount(); await settle();
+    const day = taipeiDay(), assignment = [...saved().daily[day].ids], firstId = assignment[0];
+    assert.equal(assignment.length, 5); assert.ok(container.querySelector(".exam-stem"));
+    assert.equal(container.querySelectorAll(".exam-option.correct, .exam-option.incorrect").length, 0);
+    assert.equal(button("確認答案").disabled, true); assert.doesNotMatch(container.textContent!, /尚無解析/);
+    await act(async () => { container.querySelector<HTMLInputElement>('input[type="radio"][value="A"]')!.click(); }); await settle();
+    assert.equal(button("確認答案").disabled, false); assert.equal(saved().attempts.length, 0);
+    await act(async () => { button("確認答案").click(); }); await settle();
+    assert.equal(saved().attempts.length, 1); assert.equal(saved().attempts[0].correct, false);
+    assert.equal(container.querySelectorAll(".exam-option.correct").length, 1); assert.equal(container.querySelectorAll(".exam-option.incorrect").length, 1);
+    assert.match(container.textContent!, /尚無解析/);
+    await act(async () => { container.querySelector<HTMLButtonElement>(".exam-personal button")!.click(); }); await settle();
+    assert.equal(saved().items[firstId].favorite, true);
+    const textarea = container.querySelector<HTMLTextAreaElement>("#exam-personal-note")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, "此為合成個人筆記 <script>不執行</script>");
+      textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }); await settle();
+    assert.match(saved().items[firstId].note, /合成個人筆記/); assert.equal(container.querySelector("script"), null);
+    await act(async () => { button("下一題").click(); }); await settle();
+    assert.equal(saved().daily[day].cursor, 1);
+    await act(async () => root.unmount()); root = createRoot(container); await mount(); await settle();
+    assert.deepEqual(saved().daily[day].ids, assignment); assert.equal(saved().daily[day].cursor, 1);
+    assert.equal(saved().attempts.length, 1); assert.match(container.textContent!, /第 2／5 題/);
+    // The rendered source changes, but historical results and the day's queue do not.
+    const changed = bank.questions.find(q => q.id === firstId)!;
+    changed.version = "2".repeat(64); changed.answer = "B"; changed.stem = "純合成新版題幹";
+    await act(async () => { button("同步題庫").click(); }); await settle();
+    assert.deepEqual(saved().daily[day].ids, assignment); assert.equal(saved().attempts[0].correctAnswer, "D");
+    assert.ok(saved().items[firstId].changes.length); assert.match(container.textContent!, /版本更新/);
+    let exported: Blob | undefined;
+    URL.createObjectURL = blob => { exported = blob as Blob; return "blob:component-test-export"; };
+    URL.revokeObjectURL = () => {};
+    win.HTMLAnchorElement.prototype.click = () => {};
+    await act(async () => { button("匯出 JSON 備份").click(); });
+    assert.ok(exported);
+    const backup = parseProgress(await exported.text());
+    assert.equal(backup.attempts.length, 1); assert.equal(backup.attempts[0].correctAnswer, "D");
+    backup.items[firstId].note = "匯入備份的合成筆記"; backup.items[firstId].favorite = false; backup.items[firstId].updatedAt = new Date(Date.now() + 50).toISOString();
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const importFile = async (raw: string) => {
+      Object.defineProperty(input, "files", { configurable: true, value: [new File([raw], "test-backup.json", { type: "application/json" })] });
+      await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); }); await settle();
+    };
+    await importFile(JSON.stringify(backup));
+    assert.equal(saved().items[firstId].note, "匯入備份的合成筆記"); assert.equal(saved().items[firstId].favorite, false);
+    assert.equal(saved().attempts.length, 1); assert.deepEqual(saved().daily[day].ids, assignment);
+    const beforeInvalid = localStorage.getItem(examStorageKey);
+    await importFile("{}");
+    assert.equal(localStorage.getItem(examStorageKey), beforeInvalid); assert.match(container.textContent!, /未匯入，原有資料保留/);
+  } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; URL.createObjectURL = originalCreateUrl; URL.revokeObjectURL = originalRevokeUrl; win.HTMLAnchorElement.prototype.click = originalAnchorClick; await win.happyDOM.close(); }
+});
