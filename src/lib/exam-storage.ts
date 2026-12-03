@@ -1,5 +1,5 @@
-import { examStorageKey, type Choice, type ExamAttempt, type ExamDraft, type ExamItem, type ExamProgress, type ExamSession, type QuestionSnapshot } from "./exam-model";
-import { newProgress } from "./exam-progress";
+import { examStorageKey, maximumDailyQuestions, type DailyGoal, type DailySettings, type Choice, type ExamAttempt, type ExamDraft, type ExamItem, type ExamProgress, type ExamSession, type QuestionSnapshot } from "./exam-model";
+import { newProgress, validDailyGoal } from "./exam-progress";
 
 const questionId = /^\d{1,3}-[1-9]\d{0,3}$/;
 const versionId = /^[a-f0-9]{64}$/;
@@ -17,6 +17,11 @@ function list(v: unknown, max: number) { if (!Array.isArray(v) || v.length > max
 function record(v: unknown, max: number) { const entries = Object.entries(obj(v)); if (entries.length > max) throw new Error("備份資料過大"); return entries; }
 function flag(v: unknown) { if (typeof v !== "boolean") throw new Error("備份狀態無效"); return v; }
 function nonnegative(v: unknown, max: number) { if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > max) throw new Error("備份數值無效"); return v; }
+function dailyGoal(v: unknown): DailyGoal {
+  const value = obj(v), goal = { total: nonnegative(value.total, maximumDailyQuestions), wrongPercent: nonnegative(value.wrongPercent, 100) };
+  if (!validDailyGoal(goal)) throw new Error("備份每日練習設定無效");
+  return goal;
+}
 function session(v: unknown): ExamSession {
   const s = obj(v), mode = s.mode;
   if (!["daily", "random", "year", "wrong", "favorites"].includes(String(mode))) throw new Error("備份練習模式無效");
@@ -29,7 +34,9 @@ function session(v: unknown): ExamSession {
     drafts[key] = { startedAt: iso(draft.startedAt), version: draft.version === undefined ? undefined : version(draft.version), updatedAt: draft.updatedAt === undefined ? undefined : iso(draft.updatedAt), selected: draft.selected as Choice | undefined, attemptId: draft.attemptId === undefined ? undefined : id(draft.attemptId) };
   }
   const cursor = nonnegative(s.cursor, ids.length); if (!Number.isInteger(cursor)) throw new Error("備份題目位置無效");
-  return { id: id(s.id), mode: mode as ExamSession["mode"], ids, drafts, cursor, createdAt: iso(s.createdAt), updatedAt: s.updatedAt === undefined ? undefined : iso(s.updatedAt) };
+  const goal = s.dailyGoal === undefined ? undefined : dailyGoal(s.dailyGoal);
+  if (goal && (mode !== "daily" || ids.length > goal.total)) throw new Error("備份每日題組與目標不符");
+  return { id: id(s.id), mode: mode as ExamSession["mode"], ids, drafts, cursor, createdAt: iso(s.createdAt), updatedAt: s.updatedAt === undefined ? undefined : iso(s.updatedAt), dailyGoal: goal };
 }
 /** Strict allow-list reconstruction; imported JSON never supplies object prototypes or executable HTML. */
 export function parseProgress(raw: string): ExamProgress {
@@ -64,14 +71,16 @@ export function parseProgress(raw: string): ExamProgress {
   const daily: Record<string, ExamSession> = {};
   for (const [key, value] of record(data.daily, 20000)) {
     if (!dayPattern.test(key) || new Date(`${key}T00:00:00Z`).toISOString().slice(0, 10) !== key) throw new Error("備份每日日期無效");
-    const s = session(value); if (s.mode !== "daily" || s.ids.length > 5 || s.id !== `daily-${key}`) throw new Error("備份每日題組無效"); daily[key] = s;
+    const s = session(value); if (s.mode !== "daily" || s.ids.length > (s.dailyGoal?.total ?? 5) || s.id !== `daily-${key}`) throw new Error("備份每日題組無效"); daily[key] = s;
   }
   const practice = data.practice === undefined ? undefined : session(data.practice);
   if (practice?.mode === "daily" || !["daily", "practice"].includes(String(data.active))) throw new Error("備份練習狀態無效");
   for (const s of [...Object.values(daily), ...(practice ? [practice] : [])]) for (const [key, draft] of Object.entries(s.drafts)) {
     if (draft.attemptId && !attempts.some(a => a.id === draft.attemptId && a.questionId === key)) throw new Error("備份確認答案與作答紀錄不符");
   }
-  return { ...progress, attempts, snapshots, items, daily, practice, active: data.active as "daily" | "practice" };
+  let dailySettings: DailySettings | undefined;
+  if (data.dailySettings !== undefined) { const value = obj(data.dailySettings); dailySettings = { ...dailyGoal(value), updatedAt: iso(value.updatedAt) }; }
+  return { ...progress, attempts, snapshots, items, daily, practice, active: data.active as "daily" | "practice", dailySettings };
 }
 function mergeSession(a: ExamSession, b: ExamSession): ExamSession {
   // Same-day question IDs/order come from the earliest saved assignment.
@@ -115,7 +124,10 @@ export function mergeProgress(local: ExamProgress, incoming: ExamProgress): Exam
   }
   const daily = { ...local.daily };
   for (const [day, s] of Object.entries(incoming.daily)) daily[day] = daily[day] ? mergeSession(daily[day], s) : s;
-  return { ...local, attempts: [...attempts.values()].sort((a, b) => a.answeredAt.localeCompare(b.answeredAt) || a.id.localeCompare(b.id)), snapshots, items, daily };
+  const a = local.dailySettings, b = incoming.dailySettings;
+  const settingOrder = a && b ? Date.parse(a.updatedAt) - Date.parse(b.updatedAt) || a.total - b.total || a.wrongPercent - b.wrongPercent : 0;
+  const dailySettings = !a ? b : !b ? a : settingOrder >= 0 ? a : b;
+  return { ...local, attempts: [...attempts.values()].sort((a, b) => a.answeredAt.localeCompare(b.answeredAt) || a.id.localeCompare(b.id)), snapshots, items, daily, dailySettings };
 }
 export type StoragePort = Pick<Storage, "getItem" | "setItem">;
 export function loadProgress(storage: StoragePort, deviceId: string) {

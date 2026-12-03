@@ -16,8 +16,8 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
   Object.defineProperty(win.navigator, "locks", { configurable: true, value: { request: async (_name: string, callback: () => unknown) => callback() } });
   const { createRoot } = await import("react-dom/client");
   const { ExamApp } = await import("../src/components/learning/exam-app");
-  const questions: ExamQuestion[] = Array.from({ length: 6 }, (_, i) => ({ id: `114-${i + 1}`, year: 114, number: i + 1, stem: `純合成介面測試題目 ${i + 1}`, options: ["A", "B", "C", "D"].map(key => ({ key: key as "A" | "B" | "C" | "D", text: `合成選項${key}` })), answer: "D", explanation: "", assets: [], source: { pageId: "00000000-0000-0000-0000-000000000001", blockId: "00000000-0000-0000-0000-000000000002", url: "https://www.notion.so/00000000000000000000000000000001" }, version: "1".repeat(64) }));
-  const bank: ExamBank = { questions, reports: [{ year: 114, pageId: questions[0].source.pageId, title: "114", imported: 6, quarantined: 0, missing: [], issues: [], warnings: [], syncedAt: new Date().toISOString() }], syncedAt: new Date().toISOString(), partial: false };
+  const questions: ExamQuestion[] = Array.from({ length: 30 }, (_, i) => ({ id: `114-${i + 1}`, year: 114, number: i + 1, stem: `純合成介面測試題目 ${i + 1}`, options: ["A", "B", "C", "D"].map(key => ({ key: key as "A" | "B" | "C" | "D", text: `合成選項${key}` })), answer: "D", explanation: "", assets: [], source: { pageId: "00000000-0000-0000-0000-000000000001", blockId: "00000000-0000-0000-0000-000000000002", url: "https://www.notion.so/00000000000000000000000000000001" }, version: "1".repeat(64) }));
+  const bank: ExamBank = { questions, reports: [{ year: 114, pageId: questions[0].source.pageId, title: "114", imported: 30, quarantined: 0, missing: [], issues: [], warnings: [], syncedAt: new Date().toISOString() }], syncedAt: new Date().toISOString(), partial: false };
   const originalFetch = globalThis.fetch;
   const originalCreateUrl = URL.createObjectURL, originalRevokeUrl = URL.revokeObjectURL, originalAnchorClick = win.HTMLAnchorElement.prototype.click;
   globalThis.fetch = async () => Response.json(bank);
@@ -31,7 +31,10 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
   try {
     await mount(); await settle();
     const day = taipeiDay(), assignment = [...saved().daily[day].ids], firstId = assignment[0];
-    assert.equal(assignment.length, 5); assert.ok(container.querySelector(".exam-stem"));
+    assert.equal(assignment.length, 20); assert.ok(container.querySelector(".exam-stem"));
+    assert.match(container.textContent!, /15 題新題、5 題到期錯題/);
+    assert.equal(container.querySelector<HTMLInputElement>("#exam-daily-total")!.value, "20");
+    assert.equal(container.querySelector<HTMLInputElement>("#exam-daily-ratio")!.value, "25");
     assert.equal(container.querySelectorAll(".exam-option.correct, .exam-option.incorrect").length, 0);
     assert.equal(button("確認答案").disabled, true); assert.doesNotMatch(container.textContent!, /尚無解析/);
     await act(async () => { container.querySelector<HTMLInputElement>('input[type="radio"][value="A"]')!.click(); }); await settle();
@@ -50,9 +53,24 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     assert.match(saved().items[firstId].note, /合成個人筆記/); assert.equal(container.querySelector("script"), null);
     await act(async () => { button("下一題").click(); }); await settle();
     assert.equal(saved().daily[day].cursor, 1);
+    const changeNumber = async (id: string, value: string) => {
+      const input = container.querySelector<HTMLInputElement>(`#${id}`)!;
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); }); await settle();
+    };
+    await changeNumber("exam-daily-total", "0");
+    assert.equal(button("儲存每日設定").disabled, true); assert.equal(saved().dailySettings, undefined);
+    await changeNumber("exam-daily-total", "7"); await changeNumber("exam-daily-ratio", "40");
+    assert.match(container.textContent!, /每日 7 題：優先 4 題新題、3 題到期錯題/);
+    await act(async () => { button("儲存每日設定").click(); }); await settle();
+    assert.equal(saved().dailySettings?.total, 7); assert.equal(saved().dailySettings?.wrongPercent, 40);
+    assert.deepEqual(saved().daily[day].ids, assignment); assert.equal(saved().daily[day].cursor, 1); assert.equal(saved().attempts.length, 1);
+    assert.deepEqual(saved().daily[day].dailyGoal, { total: 20, wrongPercent: 25 });
+    assert.match(container.textContent!, /設定已保存在此瀏覽器/);
     await act(async () => root.unmount()); root = createRoot(container); await mount(); await settle();
     assert.deepEqual(saved().daily[day].ids, assignment); assert.equal(saved().daily[day].cursor, 1);
-    assert.equal(saved().attempts.length, 1); assert.match(container.textContent!, /第 2／5 題/);
+    assert.equal(saved().attempts.length, 1); assert.match(container.textContent!, /第 2／20 題/);
+    assert.equal(container.querySelector<HTMLInputElement>("#exam-daily-total")!.value, "7");
+    assert.equal(container.querySelector<HTMLInputElement>("#exam-daily-ratio")!.value, "40");
     // The rendered source changes, but historical results and the day's queue do not.
     const changed = bank.questions.find(q => q.id === firstId)!;
     changed.version = "2".repeat(64); changed.answer = "B"; changed.stem = "純合成新版題幹";
@@ -67,6 +85,7 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     assert.ok(exported);
     const backup = parseProgress(await exported.text());
     assert.equal(backup.attempts.length, 1); assert.equal(backup.attempts[0].correctAnswer, "D");
+    assert.equal(backup.dailySettings?.total, 7); assert.equal(backup.dailySettings?.wrongPercent, 40);
     backup.items[firstId].note = "匯入備份的合成筆記"; backup.items[firstId].favorite = false; backup.items[firstId].updatedAt = new Date(Date.now() + 50).toISOString();
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
     const importFile = async (raw: string) => {
@@ -79,5 +98,18 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     const beforeInvalid = localStorage.getItem(examStorageKey);
     await importFile("{}");
     assert.equal(localStorage.getItem(examStorageKey), beforeInvalid); assert.match(container.textContent!, /未匯入，原有資料保留/);
+    // The saved future goal does not shorten today's queue, and finishing the
+    // entire daily assignment never prevents an additional practice round.
+    for (let i = 1; i < assignment.length; i++) {
+      await act(async () => { container.querySelector<HTMLInputElement>('input[type="radio"][value="D"]')!.click(); }); await settle();
+      await act(async () => { button("確認答案").click(); }); await settle();
+      await act(async () => { button(i + 1 === assignment.length ? "完成本次練習" : "下一題").click(); }); await settle();
+    }
+    assert.equal(saved().attempts.length, 20); assert.match(container.textContent!, /本次練習完成/);
+    await act(async () => { button("追加練習").click(); }); await settle();
+    await act(async () => { button("開始練習").click(); }); await settle();
+    await act(async () => { container.querySelector<HTMLInputElement>('input[type="radio"][value="D"]')!.click(); }); await settle();
+    await act(async () => { button("確認答案").click(); }); await settle();
+    assert.equal(saved().attempts.length, 21); assert.equal(saved().dailySettings?.total, 7);
   } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; URL.createObjectURL = originalCreateUrl; URL.revokeObjectURL = originalRevokeUrl; win.HTMLAnchorElement.prototype.click = originalAnchorClick; await win.happyDOM.close(); }
 });

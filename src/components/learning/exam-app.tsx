@@ -2,14 +2,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptyExamBank, examRootId, examStorageKey, type ExamBank, type ExamProgress, type ExamSession } from "@/lib/exam-model";
-import { choosePractice, currentSession, ensureDaily, learningStats, putSession, questionProgress, reconcileVersions, recordAnswer, selectChoice, taipeiDay } from "@/lib/exam-progress";
+import { choosePractice, currentSession, dailyQuota, ensureDaily, getDailyGoal, learningStats, putSession, questionProgress, reconcileVersions, recordAnswer, selectChoice, setDailyGoal, taipeiDay } from "@/lib/exam-progress";
 import { canonicalProgress, loadProgress, mergeProgress, parseProgress, saveProgress } from "@/lib/exam-storage";
 import { originalNote } from "@/lib/learning-notion-model";
 import { ExamAssets } from "./exam-assets";
 import { ExamImportReport } from "./exam-import-report";
+import { ExamDailySettings } from "./exam-daily-settings";
 
 type View = "daily" | "random" | "year" | "wrong" | "favorites" | "stats" | "report";
-const views: { id: View; label: string }[] = [{ id: "daily", label: "每日五題" }, { id: "random", label: "隨機練習" }, { id: "year", label: "歷屆試題" }, { id: "wrong", label: "錯題複習" }, { id: "favorites", label: "收藏題目" }, { id: "stats", label: "學習統計" }, { id: "report", label: "匯入報告" }];
+const views: { id: View; label: string }[] = [{ id: "daily", label: "每日練習" }, { id: "random", label: "隨機練習" }, { id: "year", label: "歷屆試題" }, { id: "wrong", label: "錯題複習" }, { id: "favorites", label: "收藏題目" }, { id: "stats", label: "學習統計" }, { id: "report", label: "匯入報告" }];
 const percent = (value: number | null) => value === null ? "尚無紀錄" : `${(value * 100).toFixed(1)}%`;
 function download(raw: string, filename: string) {
   const url = URL.createObjectURL(new Blob([raw], { type: "application/json" })), anchor = document.createElement("a");
@@ -153,12 +154,14 @@ export function ExamApp() {
     catch { setImportMessage("無法匯出，請確認此瀏覽器允許本機儲存與下載。"); }
   }
   const dailyDone = progress?.daily[day]?.ids.filter(id => !!progress.daily[day].drafts[id]?.attemptId).length || 0;
+  const configuredGoal = getDailyGoal({ dailySettings: progress?.dailySettings });
+  const todaySession = progress?.daily[day], todayQuota = dailyQuota(todaySession?.dailyGoal || configuredGoal);
   return <div className="exam-app">
     <nav className="exam-nav" aria-label="考古題練習模式">{views.map(tab => <button key={tab.id} type="button" aria-pressed={view === tab.id} onClick={() => switchView(tab.id)}>{tab.label}</button>)}</nav>
     {storageMessage && <p className="exam-notice" role="alert">{storageMessage}</p>}
     {bankMessage && <p className="exam-notice" role="status">{bankMessage}</p>}
     {!!revisedQuestions.length && <p className="exam-notice">有 {revisedQuestions.length} 題版本更新，原有作答結果保留。<button type="button" className="learning-reset" onClick={() => setView("stats")}>查看並複習新版</button></p>}
-    {view === "daily" && <section className="exam-daily-heading"><h2>每日五題</h2><p>{day || "載入日期中…"} · Asia/Taipei{progress?.daily[day] && <> · 完成 {dailyDone}／{progress.daily[day].ids.length} 題</>}</p><p>優先三題新題、兩題到期錯題；不足時以其他題目補足。</p></section>}
+    {view === "daily" && <section className="exam-daily-heading"><h2>每日練習</h2><p>{day || "載入日期中…"} · Asia/Taipei{todaySession && <> · 完成 {dailyDone}／{todaySession.ids.length} 題</>}</p>{todaySession && !todaySession.dailyGoal ? <p>今日保留先前已產生的 {todaySession.ids.length} 題題組；新版每日目標與比例從下一個每日題組套用。</p> : <><p>今日目標 {todayQuota.total} 題：優先 {todayQuota.fresh} 題新題、{todayQuota.wrong} 題到期錯題；不足時以其他題目補足。</p>{todaySession && todaySession.ids.length < todayQuota.total && <p>目前可用題目共 {todaySession.ids.length} 題，已保留實際可用題組。</p>}</>}<ExamDailySettings value={progress?.dailySettings || configuredGoal} disabled={!ready || !progress} onSave={goal => commit(p => setDailyGoal(p, goal, new Date().toISOString()))} /></section>}
     {["random", "year", "wrong", "favorites"].includes(view) && <section className="exam-setup"><h2>{views.find(v => v.id === view)?.label}</h2><div className="exam-controls"><label>年度<select value={year} onChange={e => setYear(e.target.value)}><option value="">全部年度</option>{bank.reports.map(report => <option key={report.year} value={report.year}>{report.year} 年 · {report.imported} 題</option>)}</select></label>{view === "random" && <label>題數<select value={quantity} onChange={e => setQuantity(Number(e.target.value))}>{[5, 10, 20].map(n => <option key={n}>{n}</option>)}</select></label>}{view === "wrong" && <label>錯題排序<select value={wrongOrder} onChange={e => setWrongOrder(e.target.value as "due" | "wrong")}><option value="due">到期時間</option><option value="wrong">答錯次數</option></select></label>}<button className="button" type="button" disabled={!ready || !progress || loading || !bank.questions.length} onClick={startPractice}>{session ? "開始新一輪" : "開始練習"}</button></div>{view === "year" && <p>保留原始題號順序；選取年度後按「開始練習」。</p>}{view === "wrong" && <p>包含曾答錯的題目；答錯後隔天複習，後續答對依序延長至 3、7、14、30 天。</p>}</section>}
     {loading && !bank.questions.length && <p role="status">正在同步題庫，首次讀取可能需要較長時間…</p>}
     {!loading && !bank.questions.length && view !== "report" && <p>目前沒有可練習的題目。請查看「匯入報告」，確認頁面授權與題目格式。</p>}

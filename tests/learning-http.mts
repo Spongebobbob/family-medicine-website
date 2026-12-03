@@ -221,7 +221,7 @@ test("exam bank uses the existing login, scoped recursive Notion source, protect
     for (const path of ["/api/learning/exam/", `/api/learning/exam/media/114/${image}/`]) assert.equal((await app.raw(path)).status, 401);
     assert.equal((await app.raw("/api/learning/exam/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
     const html = await (await app.request("/learning/exam/")).text();
-    assert.match(html, /每日五題/); assert.match(html, /錯題複習/); assert.doesNotMatch(html, /exam-only-fixture-token|測試甲/);
+    assert.match(html, /每日練習/); assert.match(html, /每日預設 20 題/); assert.match(html, /錯題複習/); assert.doesNotMatch(html, /exam-only-fixture-token|測試甲/);
     const bankResponse = await app.request("/api/learning/exam/"); assert.equal(bankResponse.status, 200);
     assert.match(bankResponse.headers.get("cache-control")!, /no-store/); assert.match(bankResponse.headers.get("x-robots-tag")!, /noindex/);
     const bank = await bankResponse.json(); assert.equal(bank.questions.length, 2); assert.equal(bank.questions[0].source.pageId, questions); assert.deepEqual(bank.questions.map((q: { id: string }) => q.id), ["114-1", "114-2"]);

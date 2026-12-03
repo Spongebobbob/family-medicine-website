@@ -12,6 +12,8 @@
 .exam-controls label { display: grid; gap: .5rem; flex: 1 1 170px; }
 .exam-page select, .exam-page textarea { color: var(--ink); background-color: var(--paper, #fff); font: inherit; font-size: 1rem; border: 1px solid var(--line); border-radius: 6px; padding: .7rem; min-height: 44px; width: 100%; min-width: 0; }
 .exam-page select { padding-right: 36px; }
+.exam-daily-settings { border-top: 1px solid var(--line); padding-block: .8rem; margin-top: 1rem; }
+.exam-daily-settings input { width: 100%; min-width: 0; min-height: 44px; padding: .7rem; font: inherit; font-size: 1rem; color: var(--ink); background: var(--paper, #fff); border: 1px solid var(--line); border-radius: 6px; }
 .exam-practice { margin-block: 2rem; padding-block: 1.5rem; border-block: 1px solid var(--line); }
 .exam-question-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; color: var(--body); font-size: .9375rem; }
 .exam-page .exam-stem { white-space: pre-wrap; font-size: 1.125rem; line-height: 1.85; font-weight: 600; margin-block: 1.5rem; }

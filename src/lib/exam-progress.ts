@@ -1,4 +1,4 @@
-import type { Choice, ExamAttempt, ExamItem, ExamProgress, ExamQuestion, ExamSession, QuestionSnapshot } from "./exam-model";
+import { defaultDailyGoal, maximumDailyQuestions, type DailyGoal, type Choice, type ExamAttempt, type ExamItem, type ExamProgress, type ExamQuestion, type ExamSession, type QuestionSnapshot } from "./exam-model";
 
 const taipeiFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" });
 export function taipeiDay(now: Date | string | number = new Date()) {
@@ -7,6 +7,18 @@ export function taipeiDay(now: Date | string | number = new Date()) {
 }
 export function addDays(day: string, count: number) { const date = new Date(`${day}T12:00:00Z`); date.setUTCDate(date.getUTCDate() + count); return date.toISOString().slice(0, 10); }
 export function newProgress(deviceId: string): ExamProgress { return { schema: 1, deviceId, attempts: [], items: {}, snapshots: {}, daily: {}, active: "daily" }; }
+export function validDailyGoal(goal: DailyGoal) { return Number.isInteger(goal.total) && goal.total >= 1 && goal.total <= maximumDailyQuestions && Number.isInteger(goal.wrongPercent) && goal.wrongPercent >= 0 && goal.wrongPercent <= 100; }
+export function getDailyGoal(progress: Pick<ExamProgress, "dailySettings">): DailyGoal { return progress.dailySettings || defaultDailyGoal; }
+export function dailyQuota(goal: DailyGoal) {
+  if (!validDailyGoal(goal)) throw new Error("每日題數或錯題比例無效");
+  const wrong = Math.round(goal.total * goal.wrongPercent / 100);
+  return { total: goal.total, wrong, fresh: goal.total - wrong };
+}
+export function setDailyGoal(progress: ExamProgress, goal: DailyGoal, at: string): ExamProgress {
+  if (!validDailyGoal(goal) || !Number.isFinite(Date.parse(at))) throw new Error("每日練習設定無效");
+  const updatedAt = new Date(Math.max(Date.parse(at), progress.dailySettings ? Date.parse(progress.dailySettings.updatedAt) + 1 : 0)).toISOString();
+  return { ...progress, dailySettings: { total: goal.total, wrongPercent: goal.wrongPercent, updatedAt } };
+}
 const blankItem = (version: string, at: string): ExamItem => ({ favorite: false, uncertain: false, note: "", updatedAt: at, version, changes: [] });
 export function reconcileVersions(progress: ExamProgress, questions: ExamQuestion[], at: string): ExamProgress {
   const items = { ...progress.items }; let changed = false;
@@ -65,11 +77,12 @@ export function questionProgress(progress: ExamProgress, q: Pick<ExamQuestion, "
 function hash(value: string) { let n = 2166136261; for (let i = 0; i < value.length; i++) { n ^= value.charCodeAt(i); n = Math.imul(n, 16777619); } return n >>> 0; }
 function shuffled<T extends { id: string }>(items: T[], seed: string) { return [...items].sort((a, b) => hash(`${seed}:${a.id}`) - hash(`${seed}:${b.id}`) || a.id.localeCompare(b.id)); }
 export function selectDaily(questions: ExamQuestion[], progress: ExamProgress, day: string) {
+  const quota = dailyQuota(getDailyGoal(progress));
   const summaries = new Map(questions.map(q => [q.id, questionProgress(progress, q)]));
   const fresh = shuffled(questions.filter(q => !summaries.get(q.id)!.attempts), `${progress.deviceId}:${day}:new`);
   const due = shuffled(questions.filter(q => { const s = summaries.get(q.id)!; return s.wrong > 0 && !!s.nextReview && s.nextReview <= day; }), `${progress.deviceId}:${day}:due`);
-  const chosen = [...fresh.slice(0, 3), ...due.slice(0, 2)];
-  const add = (pool: ExamQuestion[]) => { for (const q of pool) if (chosen.length < 5 && !chosen.some(c => c.id === q.id)) chosen.push(q); };
+  const chosen = [...fresh.slice(0, quota.fresh), ...due.slice(0, quota.wrong)];
+  const add = (pool: ExamQuestion[]) => { for (const q of pool) if (chosen.length < quota.total && !chosen.some(c => c.id === q.id)) chosen.push(q); };
   add(fresh);
   const reviews = shuffled(questions.filter(q => summaries.get(q.id)!.attempts > 0), `${progress.deviceId}:${day}:review`).sort((a, b) => {
     const x = summaries.get(a.id)!, y = summaries.get(b.id)!;
@@ -81,7 +94,8 @@ export function selectDaily(questions: ExamQuestion[], progress: ExamProgress, d
 export function ensureDaily(progress: ExamProgress, questions: ExamQuestion[], now: string): ExamProgress {
   const day = taipeiDay(now);
   if (progress.daily[day] || !questions.length) return progress;
-  const session: ExamSession = { id: `daily-${day}`, mode: "daily", ids: selectDaily(questions, progress, day), cursor: 0, drafts: {}, createdAt: now };
+  const goal = getDailyGoal(progress);
+  const session: ExamSession = { id: `daily-${day}`, mode: "daily", ids: selectDaily(questions, progress, day), cursor: 0, drafts: {}, createdAt: now, dailyGoal: { total: goal.total, wrongPercent: goal.wrongPercent } };
   return { ...progress, daily: { ...progress.daily, [day]: session } };
 }
 export function choosePractice(questions: ExamQuestion[], progress: ExamProgress, mode: ExamSession["mode"], seed: string, year?: number, order: "due" | "wrong" = "due") {

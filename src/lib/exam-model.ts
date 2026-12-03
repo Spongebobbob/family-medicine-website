@@ -6,6 +6,10 @@ export const examAnnualPageIds: Readonly<Record<number, string>> = {
   109: "3db38bef-6531-80cd-bee6-fb4ab749e6b2",
 };
 export const examStorageKey = "fmdoc.exam.progress.v1";
+export type DailyGoal = { total: number; wrongPercent: number };
+export const defaultDailyGoal: Readonly<DailyGoal> = Object.freeze({ total: 20, wrongPercent: 25 });
+export const maximumDailyQuestions = 100;
+export type DailySettings = DailyGoal & { updatedAt: string };
 export type Choice = "A" | "B" | "C" | "D" | "E";
 export type ExamAsset = { pageId: string; block: NoteBlock; position: "stem" | Choice | "explanation" };
 export type ExamQuestion = { id: string; year: number; number: number; stem: string; options: { key: Choice; text: string }[]; answer: Choice; explanation: string; assets: ExamAsset[]; source: { pageId: string; blockId: string; url: string; answerUrl?: string; duplicates?: { pageId: string; blockId: string; url: string }[] }; version: string };
@@ -17,5 +21,5 @@ export type QuestionSnapshot = Pick<ExamQuestion, "id" | "year" | "number" | "st
 export type ExamAttempt = { id: string; questionId: string; version: string; selected: Choice; correctAnswer: Choice; correct: boolean; answeredAt: string; durationMs: number };
 export type ExamItem = { favorite: boolean; uncertain: boolean; note: string; updatedAt: string; version: string; changes: { from: string; to: string; at: string }[] };
 export type ExamDraft = { selected?: Choice; attemptId?: string; startedAt: string; updatedAt?: string; version?: string };
-export type ExamSession = { id: string; mode: "daily" | "random" | "year" | "wrong" | "favorites"; ids: string[]; cursor: number; drafts: Record<string, ExamDraft>; createdAt: string; updatedAt?: string };
-export type ExamProgress = { schema: 1; deviceId: string; attempts: ExamAttempt[]; items: Record<string, ExamItem>; snapshots: Record<string, QuestionSnapshot>; daily: Record<string, ExamSession>; practice?: ExamSession; active: "daily" | "practice" };
+export type ExamSession = { id: string; mode: "daily" | "random" | "year" | "wrong" | "favorites"; ids: string[]; cursor: number; drafts: Record<string, ExamDraft>; createdAt: string; updatedAt?: string; dailyGoal?: DailyGoal };
+export type ExamProgress = { schema: 1; deviceId: string; attempts: ExamAttempt[]; items: Record<string, ExamItem>; snapshots: Record<string, QuestionSnapshot>; daily: Record<string, ExamSession>; practice?: ExamSession; active: "daily" | "practice"; dailySettings?: DailySettings };
