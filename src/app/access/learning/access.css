@@ -3,7 +3,7 @@
 .learning-access > p { margin-block: 1rem 2rem; line-height: 1.8; }
 .learning-access form { display: flex; flex-direction: column; gap: 1rem; }
 .learning-access label { font-weight: 600; }
-.learning-access input[type="password"] { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--line); border-radius: 6px; padding: 12px; font: inherit; font-size: 18px; color: var(--ink); background: var(--paper, #fff); }
+.learning-access input:is([type="text"], [type="password"]) { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--line); border-radius: 6px; padding: 12px; font: inherit; font-size: 18px; color: var(--ink); background: var(--paper, #fff); }
 .learning-access .button { min-height: 48px; justify-content: center; }
 .learning-access-note { color: var(--body); font-size: .9375rem; line-height: 1.8; }
 #learning-error { color: #8b302b; }

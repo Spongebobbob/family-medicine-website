@@ -32,7 +32,7 @@ ChatGPT 的 Notion 連線與網站伺服器是不同憑證；不取得或重用�
 
 ## 驗證與排錯
 
-1. 原密碼登入，確認雙來源時間、分類、內文搜尋及排序。
+1. 以帳號 `fmdoc` 與原密碼登入，確認雙來源時間、分類、內文搜尋及排序。
 2. 增刪改名後等快取或手動同步；根目錄內網址穩定，移出根目錄立即拒絕獨立頁及附件，完整同步後目錄也移除。
 3. 登出後學習頁／筆記／RSC 應回登入，sync／media API 應 401。noindex、sitemap 排除及 cookie 設定保持原狀。
 4. 「尚未設定」：檢查兩個環境變數；「無法同步」：檢查 token workspace、Read content、根頁 Connections、ID 及 provider 限流。

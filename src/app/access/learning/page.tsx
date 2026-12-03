@@ -16,12 +16,14 @@ export default async function LearningLogin({ searchParams }: { searchParams: Pr
   const hash = process.env.LEARNING_PASSWORD_HASH;
   if (validSession((await cookies()).get(learningCookie)?.value, hash)) redirect(next);
   const ready = accessConfigured(hash);
-  const message = query.error === "limited" ? "嘗試次數過多，請稍後再試。" : query.error ? "密碼不正確，請再試一次。" : "";
+  const message = query.error === "limited" ? "嘗試次數過多，請稍後再試。" : query.error ? "帳號或密碼不正確，請再試一次。" : "";
   return <div className="container page-space learning-access">
     <h1>醫學學習資源</h1>
-    <p>請輸入專區密碼，繼續閱讀學習檔案與筆記。</p>
+    <p>請輸入帳號與密碼，繼續閱讀學習檔案與筆記。</p>
     {ready ? <form method="post" action="/access/learning/session/">
       <input type="hidden" name="next" value={next} />
+      <label htmlFor="learning-username">帳號</label>
+      <input id="learning-username" name="username" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={64} required aria-describedby={message ? "learning-error" : undefined} />
       <label htmlFor="learning-password">專區密碼</label>
       <input id="learning-password" name="password" type="password" autoComplete="current-password" maxLength={128} required aria-describedby={message ? "learning-error" : undefined} />
       {message && <p id="learning-error" role="alert">{message}</p>}

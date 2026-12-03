@@ -4,7 +4,7 @@ Notion 與既有 Drive 並存，設定與同步說明見 [Notion 維護文件](l
 
 ## 架構與操作
 
-網站沿用 Next.js App Router、TypeScript、Vercel 與現有品牌。衛教文章及健康工具維持原有功能。學習資源不再讀取手動 metadata，採用伺服器端共用密碼；登入入口為 `/access/learning/`，登入有效 12 小時，可由專區內登出。所有學習頁及同步 API 為 noindex，並排除於 sitemap。**noindex 不是存取權限。專區頁面與同步 API 均需通過密碼驗證，但已公開的 Drive 連結仍可直接開啟。**
+網站沿用 Next.js App Router、TypeScript、Vercel 與現有品牌。衛教文章及健康工具維持原有功能。學習資源不再讀取手動 metadata，採用伺服器端共用帳號與密碼，帳號為 `fmdoc`；登入入口為 `/access/learning/`，登入有效 12 小時，可由專區內登出。所有學習頁及同步 API 為 noindex，並排除於 sitemap。**noindex 不是存取權限。專區頁面與同步 API 均需通過帳號密碼登入驗證，但已公開的 Drive 連結仍可直接開啟。**
 
 - `/learning/`：全部分類、最近更新資源、同步按鈕；手機自動使用清單，電腦使用卡片，無需手動切換。頁面最下方僅保留關鍵字搜尋，統一顯示兩個來源並依最近更新排序；不提供來源、排序、分類或格式下拉選單。
 - `/learning/folder/[folderId]/`：分類、子分類、檔案數與階層麵包屑；最下方的關鍵字搜尋涵蓋當前分類及其子分類。
@@ -113,3 +113,7 @@ Service Account 可讀 **不代表匿名訪客可讀檔案**。網站不代理�
 - [下載與匯出](https://developers.google.com/workspace/drive/api/guides/manage-downloads)
 - [Next.js Data Cache](https://nextjs.org/docs/app/api-reference/functions/unstable_cache)
 - [Vercel Firewall 限流](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)
+
+## 帳號密碼登入
+
+登入表單必須同時輸入帳號 `fmdoc` 與既有密碼；只提交密碼、錯誤帳號或錯誤密碼均不會核發 session，並顯示相同錯誤訊息。帳號在伺服器端以 `learningUsername` 設定；密碼維持既有 `LEARNING_PASSWORD_HASH`，不另存明文、不重設 Vercel Secret。登入有效期、HttpOnly／Secure／SameSite cookie、登出、Origin 檢查、節流與學習頁／API 權限沿用既有機制，原有有效 session 可繼續使用至到期。

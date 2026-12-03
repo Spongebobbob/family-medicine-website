@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 export const learningCookie = "fmdoc_learning";
+export const learningUsername = "fmdoc";
 export const sessionSeconds = 12 * 60 * 60;
 const hashPattern = /^[a-f0-9]{64}:[a-f0-9]{64}$/;
 

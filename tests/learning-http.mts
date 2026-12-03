@@ -29,7 +29,18 @@ async function server(port: number, env: Record<string, string>, preload = false
   }
   if (!ready) { child.kill(); throw new Error("Test server not ready"); }
   if (authenticate) {
-    const login = await raw("/access/learning/session/", { method: "POST", headers: { Origin: base }, body: new URLSearchParams({ password }) });
+    const formHtml = await (await raw("/access/learning/")).text();
+    assert.match(formHtml, /name="username"/); assert.match(formHtml, /autoComplete="username"|autocomplete="username"/);
+    assert.match(formHtml, /name="password"/);
+    // Knowing only the correct password must no longer grant a session.
+    for (const username of [undefined, "wrong-user", "FMDOC"]) {
+      const form = new URLSearchParams({ password });
+      if (username !== undefined) form.set("username", username);
+      const denied = await raw("/access/learning/session/", { method: "POST", headers: { Origin: base }, body: form });
+      assert.equal(denied.status, 303); assert.match(denied.headers.get("location")!, /error=password/);
+      assert.equal(denied.headers.get("set-cookie"), null);
+    }
+    const login = await raw("/access/learning/session/", { method: "POST", headers: { Origin: base }, body: new URLSearchParams({ username: "fmdoc", password }) });
     if (login.status !== 303 || !login.headers.get("set-cookie")) { child.kill(); throw new Error("Test login failed"); }
     assert.match(login.headers.get("set-cookie")!, /HttpOnly/i);
     assert.match(login.headers.get("set-cookie")!, /SameSite=strict/i);
@@ -48,7 +59,7 @@ test("password-protected learning retains Drive setup, noindex, old URLs, reques
     }
     assert.equal((await app.raw("/api/learning/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
     assert.equal((await app.raw("/api/learning/notion/media/42338bef-6531-817e-9346-dde4eadd47e9/42338bef-6531-817e-9346-dde4eadd47e9/")).status, 401);
-    const wrong = await app.raw("/access/learning/session/", { method: "POST", headers: { Origin: app.base }, body: new URLSearchParams({ password: "incorrect" }) });
+    const wrong = await app.raw("/access/learning/session/", { method: "POST", headers: { Origin: app.base }, body: new URLSearchParams({ username: "fmdoc", password: "incorrect" }) });
     assert.equal(wrong.status, 303); assert.match(wrong.headers.get("location")!, /error=password/); assert.equal(wrong.headers.get("set-cookie"), null);
     const response = await app.request("/learning/"); const html = await response.text();
     assert.equal(response.status, 200); assert.match(html, /學習資源正在設定中/); assert.doesNotMatch(html, /type="password"/);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { accessConfigured, checkPassword, createSession, learningCookie, safeLearningPath, sessionSeconds } from "@/lib/learning-session";
+import { accessConfigured, checkPassword, createSession, learningCookie, learningUsername, safeLearningPath, sessionSeconds } from "@/lib/learning-session";
 
 export const runtime = "nodejs";
 const attempts = new Map<string, { count: number; until: number }>();
@@ -55,7 +55,8 @@ export async function POST(request: NextRequest) {
     login.searchParams.set("error", "limited");
     return NextResponse.redirect(login, { status: 303, headers: { ...headers, "Retry-After": "600" } });
   }
-  if (!checkPassword(form.get("password") || "", hash)) {
+  const correctPassword = checkPassword(form.get("password") || "", hash);
+  if (form.get("username") !== learningUsername || !correctPassword) {
     login.searchParams.set("error", "password");
     return NextResponse.redirect(login, { status: 303, headers });
   }
