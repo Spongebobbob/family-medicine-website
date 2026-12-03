@@ -1,5 +1,7 @@
 # 家專考古題部署驗證
 
+> 本文保留初次匯入的歷史驗證結果。管理者指定 113、109 年度頁為主來源後的最新題數與驗證，請見 [exam-reconciliation.md](./exam-reconciliation.md)。
+
 驗證日期：2026-12-03（Asia/Taipei）。正式入口：https://fmdoc.vercel.app/learning/exam/
 
 程式版本：`a44e77a`（初始功能 `3ba32fa`）。Vercel production deployment：`dpl_3TGCFigFYRck62C1XN6zTAGvbMcY`，狀態 READY。
