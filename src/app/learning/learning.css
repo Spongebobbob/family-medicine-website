@@ -2,9 +2,6 @@
 .learning-session { max-width: 1160px; display: flex; padding-block: 0 2rem; }
 .learning-page.page-space { padding-bottom: 1rem; }
 .learning-session button { min-height: 44px; }
-.learning-source-filters { margin-bottom: 2rem; }
-.learning-source-filters label { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
-.learning-source-filters select { min-width: 0; width: 100%; min-height: 44px; padding: 10px 36px 10px 12px; border: 1px solid var(--line); border-radius: 6px; background-color: var(--paper, #fff); color: var(--ink); font: inherit; }
 .notion-article { max-width: 760px; margin-inline: auto; font-size: 1.0625rem; line-height: 1.85; overflow-wrap: anywhere; }
 .notion-article h1 { font-size: clamp(1.65rem, 4vw, 2.4rem); line-height: 1.5; margin-bottom: 1rem; }
 .notion-article h2 { font-size: 1.5rem; margin-block: 2rem 1rem; }
@@ -56,6 +53,7 @@
 .learning-card h3 a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .learning-sync-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 1.5rem; }
 .learning-sync-toolbar button:disabled { opacity: .6; cursor: progress; }
+.learning-sync-details { margin-top: 2rem; }
 .learning-last-sync { color: var(--body); font-size: .9375rem; line-height: 1.8; margin-bottom: 1.5rem; }
 .learning-sync-status { min-height: 1.8em; line-height: 1.8; color: var(--body); margin-block: 1rem; }
 .learning-sync-status:empty { min-height: 0; margin: 0; }
