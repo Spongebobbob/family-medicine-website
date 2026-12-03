@@ -36,8 +36,19 @@ function splitCandidates(note: NotionNote): { candidates: Candidate[]; orphans: 
   const normalized = structural(text);
   // Answer-prefixed boundaries may occur inline. Bare numbers must start a line;
   // decimals and parenthesized sub-statements are not question boundaries.
-  const header = /(?:\(+\s*([A-Za-z?？])\s*\)+\s*(\d{1,3})\s*[.、](?!\d)|^[ \t]*(\d{1,3})[ \t]*[.、](?!\d)|^[ \t]*([1-9])[ \t]*\n[ \t]*(\d)[ \t]*[.、](?!\d)|^[ \t]*([①-⑳�])\)[ \t]*(\d{1,3})[ \t]*[.、](?!\d))/gm;
-  const matches = [...normalized.matchAll(header)];
+  const header = /(?:\(+\s*(?<answer>[A-Za-z?？])\s*\)+\s*(?<answered>\d{1,3})\s*[.、](?!\d)|^[ \t]*(?<openAnswer>[A-Za-z?？©①-⑳�])[ \t]*\)[ \t]*(?<openNumber>\d{1,3})[ \t]*(?:[.、](?!\d)|(?=\n))|^[ \t]*(?<bare>\d{1,3})[ \t]*[.、](?:(?!\d)|(?=\d{1,3}\s*歲))|^[ \t]*(?<splitPrefix>[1-9]\d?)[ \t]*\n[ \t]*(?<splitSuffix>\d)[ \t]*[.、](?:(?!\d)|(?=\d{1,3}\s*歲)))/gm;
+  const numberOf = (m: RegExpMatchArray) => Number(m.groups!.answered || m.groups!.openNumber || m.groups!.bare || m.groups!.splitPrefix + m.groups!.splitSuffix);
+  const initial = [...normalized.matchAll(header)];
+  const matches = initial.filter((m, i) => {
+    // A numbered sub-statement inside an explicitly answered question is not a
+    // new question: require both the preceding stem and next sequential header.
+    if (!m.groups!.bare || !i) return true;
+    const previous = initial.slice(0, i).findLast(item => !!item.groups!.answered);
+    const next = initial.slice(i + 1).find(item => !!item.groups!.answered);
+    if (!previous || !next || numberOf(m) > numberOf(previous) || numberOf(next) !== numberOf(previous) + 1) return true;
+    const between = normalized.slice(previous.index! + previous[0].length, m.index);
+    return /\(\s*[A-Ea-e]\s*\)/.test(between);
+  });
   const candidates: Candidate[] = [];
   const tokenAt = (offset: number) => positions.findLast(p => p.start <= offset)?.token || { pageId: note.id, blockId: note.id, text: "" };
   for (let i = 0; i < matches.length; i++) {
@@ -46,12 +57,12 @@ function splitCandidates(note: NotionNote): { candidates: Candidate[]; orphans: 
     const untrimmed = text.slice(from, end), trimOffset = untrimmed.length - untrimmed.trimStart().length;
     const raw = untrimmed.trim();
     const reasons: string[] = [];
-    const number = Number(m[2] || m[3] || (m[4] ? m[4] + m[5] : m[7]));
-    if (m[6] || (m[1] && !/^[A-Ea-e]$/.test(m[1]))) reasons.push("答案標記無法辨識，需核對原文");
-    if (m[4] && (!candidates.length || number <= candidates.at(-1)!.number || number > candidates.at(-1)!.number + 3)) reasons.push("分行題號缺乏連續序列，需核對原始題號");
-    if (/\([A-Ea-e]\)\s*[A-Za-z]\d+[.、]|[①-⑳�]|〔未支援內容/.test(structural(raw))) reasons.push("OCR 或區塊格式異常，需核對原文");
+    const number = numberOf(m), answer = m.groups!.answer || m.groups!.openAnswer;
+    if (answer && !/^[A-Ea-e]$/.test(answer)) reasons.push("答案標記無法辨識，需核對原文");
+    if (m.groups!.splitPrefix && (!candidates.length || number <= candidates.at(-1)!.number || number > candidates.at(-1)!.number + 3)) reasons.push("分行題號缺乏連續序列，需核對原始題號");
+    if (/\([A-Ea-e]\)\s*[A-Za-z]\d+[.、]|�|〔未支援內容/.test(structural(raw))) reasons.push("OCR 或區塊格式異常，需核對原文");
     if (/^\s*\d\s*$/m.test(raw)) reasons.push("存在拆散的題號或游離數字，無法可靠分題");
-    candidates.push({ number, answer: m[1]?.toUpperCase(), raw, pageId: source.pageId, blockId: source.blockId, reasons, assets: positions.filter(p => p.token.asset && p.start >= from && p.start < end).map(p => ({ offset: p.start - from - trimOffset, block: p.token.asset!, pageId: p.token.pageId })) });
+    candidates.push({ number, answer: answer?.toUpperCase(), raw, pageId: source.pageId, blockId: source.blockId, reasons, assets: positions.filter(p => p.token.asset && p.start >= from && p.start < end).map(p => ({ offset: p.start - from - trimOffset, block: p.token.asset!, pageId: p.token.pageId })) });
   }
   const prefix = text.slice(0, matches[0]?.index ?? text.length).replaceAll("\uFFF0", "").trim();
   const orphans: ExamIssue[] = [];
@@ -83,10 +94,9 @@ export function parseExamYear(catalog: NotionCatalog, year: number, title: strin
   }
   const grouped = new Map<number, Candidate[]>();
   for (const candidate of all) grouped.set(candidate.number, [...(grouped.get(candidate.number) || []), candidate]);
-  const questions: ExamQuestion[] = [];
+  const parsedQuestions = new Map<Candidate, ExamQuestion>(), invalid = new Map<Candidate, ExamIssue>();
   for (const c of all) {
     const reasons = [...c.reasons], normalized = structural(c.raw), key = keys.get(c.number);
-    if ((grouped.get(c.number)?.length || 0) > 1) reasons.push("疑似重複題號：所有同號段落均隔離");
     const answers = new Set([...(c.answer ? [c.answer] : []), ...(key?.answers || [])]);
     if (key?.excluded) reasons.push("原始答案表註記刪除或送分，未納入抽題");
     else if (answers.size !== 1 || key?.flagged) reasons.push(answers.size > 1 ? "正確答案互相衝突" : "正確答案缺失或有註記，需人工確認");
@@ -110,7 +120,7 @@ export function parseExamYear(catalog: NotionCatalog, year: number, title: strin
     if (answer && !optionKeys.includes(answer)) reasons.push("答案不在原始選項中");
     if (/[\uFFFD\u25A1]/.test(c.raw)) reasons.push("含無法辨識的 OCR 字元");
     if (!c.number) reasons.push("題號無效");
-    if (reasons.length) { issues.push({ id: `${year}-${c.number}-${issues.length}`, year, number: c.number, reasons: [...new Set(reasons)], raw: c.raw.replaceAll("\uFFF0", "〔圖片／表格〕"), sourceUrl: anchor(c.pageId, c.blockId) }); continue; }
+    if (reasons.length) { invalid.set(c, { id: `${year}-${c.number}-${invalid.size}`, year, number: c.number, reasons: [...new Set(reasons)], raw: c.raw.replaceAll("\uFFF0", "〔圖片／表格〕"), sourceUrl: anchor(c.pageId, c.blockId) }); continue; }
     const assets: ExamAsset[] = c.assets.map(asset => {
       let position: ExamAsset["position"] = "stem";
       if (asset.offset >= choiceEnd) position = "explanation";
@@ -120,11 +130,33 @@ export function parseExamYear(catalog: NotionCatalog, year: number, title: strin
     const q: ExamQuestion = { id: `${year}-${c.number}`, year, number: c.number, stem, options, answer: answer as Choice, explanation: explanation ? c.raw.slice(explanation.index + explanation[0].length).replaceAll("\uFFF0", "").trim() : "", assets, source: { pageId: c.pageId, blockId: c.blockId, url: anchor(c.pageId, c.blockId), answerUrl: key?.url }, version: "" };
     q.version = createHash("sha256").update(JSON.stringify({ stem: q.stem.replace(/\s+/g, ""), options: q.options.map(o => ({ ...o, text: o.text.replace(/\s+/g, "") })), answer: q.answer, explanation: q.explanation.replace(/\s+/g, ""), assets: assets.map(a => ({ id: a.block.id, block: a.block, pageUpdatedAt: catalog.notes.find(n => n.id === a.pageId)?.updatedAt })) })).digest("hex");
     if (q.options.length === 5 && !warnings.includes("五選項題保留原始 E 選項，不刪減或重排")) warnings.push("五選項題保留原始 E 選項，不刪減或重排");
-    questions.push(q);
+    parsedQuestions.set(c, q);
+  }
+  const questions: ExamQuestion[] = [], deduplicatedNumbers: number[] = []; let mergedDuplicates = 0;
+  // Only merge fully valid copies whose stem, ordered options, answer,
+  // explanation and assets agree. No preferred-source or majority guessing.
+  const contentText = (text: string) => text.replace(/\s+/g, " ").trim().replace(/(?<![A-Za-z0-9]) | (?![A-Za-z0-9])/g, "");
+  const contentKey = (q: ExamQuestion) => JSON.stringify({ stem: contentText(q.stem), options: q.options.map(o => ({ ...o, text: contentText(o.text) })).sort((a, b) => a.key.localeCompare(b.key)), answer: q.answer, explanation: contentText(q.explanation), assets: q.assets.map(a => ({ position: a.position, block: a.block })) });
+  for (const [number, candidates] of grouped) {
+    const valid = candidates.map(c => parsedQuestions.get(c));
+    if (valid.every((q): q is ExamQuestion => !!q) && new Set(valid.map(contentKey)).size === 1) {
+      const first = valid[0];
+      if (valid.length > 1) {
+        mergedDuplicates += valid.length - 1; deduplicatedNumbers.push(number);
+        first.source.duplicates = valid.slice(1).map(q => ({ pageId: q.source.pageId, blockId: q.source.blockId, url: q.source.url }));
+      }
+      questions.push(first); continue;
+    }
+    for (const [index, c] of candidates.entries()) {
+      const issue = invalid.get(c) || { id: `${year}-${number}-conflict-${index}`, year, number, reasons: [], raw: c.raw.replaceAll("\uFFF0", "〔圖片／表格〕"), sourceUrl: anchor(c.pageId, c.blockId) };
+      if (candidates.length > 1) issue.reasons.push("同號來源內容或格式無法確認一致，需核對各來源");
+      issues.push(issue);
+    }
   }
   const observed = new Set([...grouped.keys(), ...keys.keys()]);
   const maximum = Math.min(999, Math.max(0, ...observed)), missing = Array.from({ length: maximum }, (_, i) => i + 1).filter(n => !grouped.has(n));
   for (const n of missing) issues.push({ id: `${year}-${n}-missing`, year, number: n, reasons: ["原始題號缺題；未補寫"], raw: "", sourceUrl: originalNote(pageId) });
   if (!all.length) issues.push({ id: `${year}-no-questions`, year, reasons: ["沒有可識別的文字題目，可能為圖片或未支援版面"], raw: "", sourceUrl: originalNote(pageId) });
-  return { questions: questions.sort((a, b) => a.number - b.number), report: { year, title, pageId, imported: questions.length, quarantined: issues.filter(i => i.raw).length, missing, issues, warnings, syncedAt: catalog.syncedAt } };
+  const rejected = issues.filter(i => i.raw);
+  return { questions: questions.sort((a, b) => a.number - b.number), report: { year, title, pageId, imported: questions.length, quarantined: new Set(rejected.filter(i => i.number && i.number > 0).map(i => i.number)).size, quarantinedRecords: rejected.length, unassignedRecords: rejected.filter(i => !i.number || i.number < 1).length, mergedDuplicates, deduplicatedNumbers: deduplicatedNumbers.sort((a, b) => a - b), missing, issues, warnings, syncedAt: catalog.syncedAt } };
 }

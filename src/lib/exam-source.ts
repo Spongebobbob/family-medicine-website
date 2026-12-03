@@ -24,7 +24,7 @@ function cachedSource<T extends { syncedAt: string }>(key: string, fetchSource: 
     catch (cause) { retryAt = Date.now() + 60000; lastError = notionSyncError(cause); throw cause; }
     finally { pending = undefined; }
   };
-  const read = unstable_cache(async () => replacement ?? await fetchComplete(), ["fmdoc-exam-source-v2", key], { revalidate: 600, tags: [key] });
+  const read = unstable_cache(async () => replacement ?? await fetchComplete(), ["fmdoc-exam-source-v3", key], { revalidate: 600, tags: [key] });
   const sync = new LearningSync<T>({ read, write: async value => { replacement = value; try { revalidateTag(key, "max"); await read(); } finally { replacement = undefined; } } }, fetchComplete);
   return { read, error: () => lastError, refresh: async () => {
     const previous = await read();

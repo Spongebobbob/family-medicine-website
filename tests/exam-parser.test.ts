@@ -26,13 +26,66 @@ test("separate answer pages parse every adjacent key, retain E, and never silent
   assert.ok(result.report.warnings.length); assert.equal(result.questions[1].source.answerUrl, `https://www.notion.so/${id(2).replaceAll("-", "")}`);
 });
 test("duplicates, missing numbers, conflicting or annotated keys and incomplete options are quarantined", () => {
-  const result = parseExamYear(catalog(note(1, "114", [paragraph(10, `${q(1)}\n${q(1)}\n${q(3)}\n${q(4, "")}\n${q(5, "(A)", "(A)甲(B)乙(D)丁")}`)]), note(2, "答案", [paragraph(20, "3.B 4.C*")])), 114, "114", id(1));
+  const result = parseExamYear(catalog(note(1, "114", [paragraph(10, `${q(1)}\n${q(1).replace("題幹", "不同題幹")}\n${q(3)}\n${q(4, "")}\n${q(5, "(A)", "(A)甲(B)乙(D)丁")}`)]), note(2, "答案", [paragraph(20, "3.B 4.C*")])), 114, "114", id(1));
   assert.equal(result.questions.length, 0);
   assert.deepEqual(result.report.missing, [2]);
-  assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("重複題號"))));
+  assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("同號"))));
   assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("衝突"))));
   assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("註記"))));
   assert.ok(result.report.issues.some(i => i.reasons.some(r => r.includes("選項"))));
+});
+
+test("identical copies merge only after full validation and retain every original source", () => {
+  const result = parseExamYear(catalog(note(1, "113", [paragraph(10, q(1))]), note(2, "題目", [paragraph(20, q(1, ""))]), note(3, "答案", [paragraph(30, "1.D")])), 113, "113", id(1));
+  assert.equal(result.questions.length, 1);
+  assert.equal(result.questions[0].id, "113-1");
+  assert.equal(result.questions[0].source.pageId, id(1));
+  assert.equal(result.questions[0].source.duplicates?.[0].pageId, id(2));
+  assert.equal(result.questions[0].version, parse(q(1)).questions[0].version);
+  assert.equal(result.report.mergedDuplicates, 1);
+  assert.deepEqual(result.report.deduplicatedNumbers, [1]);
+  assert.equal(result.report.quarantined, 0);
+  assert.equal(result.report.issues.length, 0);
+});
+
+test("conflicting answers, explanations, word boundaries, option content or malformed copies never merge", () => {
+  for (const changed of [q(1, "(B)"), q(1) + "\n解析：另外提供的原始說明。", q(1).replace("甲選項", "不完整甲選項"), q(1, "(D)", "(A)甲(C)丙(B)乙(D)丁"), q(1, "(D)", "(A)甲(B)乙(D)丁")]) {
+    const result = parse(`${q(1)}\n${changed}`);
+    assert.equal(result.questions.length, 0);
+    assert.equal(result.report.quarantined, 1);
+    assert.equal(result.report.quarantinedRecords, 2);
+    assert.equal(result.report.mergedDuplicates, 0);
+  }
+  assert.equal(parse(q(1).replace("以下為", "notable ") + "\n" + q(1).replace("以下為", "not able ")).questions.length, 0);
+});
+
+test("missing opening answer brackets and no-space age stems are structural, not guessed medical edits", () => {
+  const result = parseExamYear(catalog(note(1, "111", [paragraph(10, "79. 以下為第一個合成格式題幹？\n(A)甲(B)乙(C)丙(D)丁\n80．45 歲測試個案的原始題幹？\n(A)甲(B)乙(C)丙(D)丁\n8\n1．55歲測試個案的下一原始題幹？\n(A)甲(B)乙(C)丙(D)丁\nD）82. 以下為缺左括號的格式題幹？\n(A)甲(B)乙(C)丙(D)丁")]), note(2, "答案", [paragraph(20, "79.B 80.C 81.A 82.D")])), 111, "111", id(1));
+  assert.deepEqual(result.questions.map(q => q.number), [79, 80, 81, 82]);
+  assert.equal(result.questions[1].stem, "45 歲測試個案的原始題幹？");
+  assert.equal(result.questions[2].stem, "55歲測試個案的下一原始題幹？");
+  assert.equal(result.report.quarantined, 0);
+  const threeDigits = parseExamYear(catalog(note(1, "111", [paragraph(10, `${q(101)}\n10\n2. 以下為完整數字被分行的原始題幹？\n(A)甲(B)乙(C)丙(D)丁`)]), note(2, "答案", [paragraph(20, "102.A")])), 111, "111", id(1));
+  assert.deepEqual(threeDigits.questions.map(q => q.number), [101, 102]);
+});
+
+test("numbered stem sub-statements do not create a false duplicate or split away the question", () => {
+  const result = parse(`(B)107. 以下為包含條件的原始題幹？\n1. 條件第一項。\n2. 條件第二項。\n3. 條件第三項的原始內容。\n(A)甲(B)乙(C)丙(D)丁\n${q(108)}`);
+  assert.deepEqual(result.questions.map(q => q.number), [107, 108]);
+  assert.match(result.questions[0].stem, /3\. 條件第三項/);
+});
+
+test("equivalent labelled options merge without changing the retained source order or English word boundaries", () => {
+  const first = q(1, "(D)", "(A)甲選項 (C)丙選項 (B)乙選項 (D)丁選項");
+  const result = parse(`${first}\n${q(1).replace("甲選項", "甲 選項")}`);
+  assert.equal(result.questions.length, 1);
+  assert.deepEqual(result.questions[0].options.map(o => o.key), ["A", "C", "B", "D"]);
+  assert.equal(result.questions[0].version, parse(first).questions[0].version);
+  assert.equal(result.report.mergedDuplicates, 1);
+  const combination = parse("(D)1. 以下為原文使用圈號的組合格式題？\n①條件甲 ②條件乙 ③條件丙\n(A)①②(B)②③(C)①③(D)①②③");
+  assert.equal(combination.questions.length, 1);
+  assert.match(combination.questions[0].stem, /①條件甲/);
+  assert.equal(combination.questions[0].options[0].text, "①②");
 });
 test("clear split OCR question numbers can be read without changing prose; uncertain splits are flagged", () => {
   const text = `${q(10)}\n1\n1． 以下為分行題號測試？\n(A)甲(B)乙(C)丙(D)丁\n${q(12)}`;
