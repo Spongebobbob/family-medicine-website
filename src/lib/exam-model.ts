@@ -1,5 +1,10 @@
 import type { NoteBlock } from "./learning-notion-model";
 export const examRootId = "3db38bef-6531-8099-8e42-e619dce4c925";
+/** Owner-selected original annual pages; their edited child copies are not authoritative. */
+export const examAnnualPageIds: Readonly<Record<number, string>> = {
+  113: "3db38bef-6531-809c-a2a0-c20e8c5a5218",
+  109: "3db38bef-6531-80cd-bee6-fb4ab749e6b2",
+};
 export const examStorageKey = "fmdoc.exam.progress.v1";
 export type Choice = "A" | "B" | "C" | "D" | "E";
 export type ExamAsset = { pageId: string; block: NoteBlock; position: "stem" | Choice | "explanation" };

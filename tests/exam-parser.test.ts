@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseExamYear, yearFromTitle } from "../src/lib/exam-parser";
 import { type NoteBlock, type NotionCatalog, type NotionNote } from "../src/lib/learning-notion-model";
+import { examAnnualPageIds } from "../src/lib/exam-model";
 const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const paragraph = (n: number, text: string): NoteBlock => ({ id: id(n), parentId: id(1), type: "paragraph", text: [{ text, annotations: {} }], children: [] });
 const note = (n: number, title: string, blocks: NoteBlock[]): NotionNote => ({ id: id(n), parentId: null, pathIds: [id(1), id(n)], title, blocks, searchText: "", createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-03T00:00:00Z" });
@@ -48,6 +49,22 @@ test("identical copies merge only after full validation and retain every origina
   assert.equal(result.report.issues.length, 0);
 });
 
+test("owner-selected 113 and 109 annual pages never mix in edited child questions or child answer keys", () => {
+  for (const year of [113, 109]) {
+    const rootId = examAnnualPageIds[year];
+    const root = { ...note(1, String(year), [paragraph(10, `${q(1)}\n${q(2, "")}`)]), id: rootId, pathIds: [rootId] };
+    const child = note(2, "題目", [paragraph(20, `${q(1, "(B)").replace("題幹", "子頁更改後題幹")}\n${q(3)}`)]);
+    const answer = note(3, "答案", [paragraph(30, "1.B 2.C 3.D")]);
+    const result = parseExamYear(catalog(root, child, answer), year, String(year), rootId);
+    assert.deepEqual(result.questions.map(q => [q.number, q.answer]), [[1, "D"]]);
+    assert.equal(result.questions[0].source.pageId, rootId);
+    assert.equal(result.questions[0].source.answerUrl, undefined);
+    assert.deepEqual(result.report.missing, []);
+    assert.ok(result.report.issues.some(i => i.number === 2 && i.reasons.some(r => r.includes("答案缺失"))));
+    assert.ok(result.report.warnings.some(w => w.includes("年度頁面本身為準")));
+  }
+});
+
 test("conflicting answers, explanations, word boundaries, option content or malformed copies never merge", () => {
   for (const changed of [q(1, "(B)"), q(1) + "\n解析：另外提供的原始說明。", q(1).replace("甲選項", "不完整甲選項"), q(1, "(D)", "(A)甲(C)丙(B)乙(D)丁"), q(1, "(D)", "(A)甲(B)乙(D)丁")]) {
     const result = parse(`${q(1)}\n${changed}`);
@@ -73,6 +90,10 @@ test("numbered stem sub-statements do not create a false duplicate or split away
   const result = parse(`(B)107. 以下為包含條件的原始題幹？\n1. 條件第一項。\n2. 條件第二項。\n3. 條件第三項的原始內容。\n(A)甲(B)乙(C)丙(D)丁\n${q(108)}`);
   assert.deepEqual(result.questions.map(q => q.number), [107, 108]);
   assert.match(result.questions[0].stem, /3\. 條件第三項/);
+  const age = parse(`(B)83.48 歲測試個案，以下條件何者符合？\n1. 第一個原始條件。\n2. 第二個原始條件。\n(A)甲(B)乙(C)丙(D)丁\nB）84. 下一個原始題幹？\n(A)甲(B)乙(C)丙(D)丁`);
+  assert.deepEqual(age.questions.map(q => q.number), [83, 84]);
+  assert.match(age.questions[0].stem, /^48 歲/);
+  assert.match(age.questions[0].stem, /2\. 第二個原始條件/);
 });
 
 test("equivalent labelled options merge without changing the retained source order or English word boundaries", () => {

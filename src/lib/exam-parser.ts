@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { originalNote, type NoteBlock, type NotionCatalog, type NotionNote } from "./learning-notion-model";
-import type { Choice, ExamAsset, ExamIssue, ExamQuestion, YearReport } from "./exam-model";
+import { examAnnualPageIds, type Choice, type ExamAsset, type ExamIssue, type ExamQuestion, type YearReport } from "./exam-model";
 
 type Token = { text: string; pageId: string; blockId: string; asset?: NoteBlock };
 const letters = "ABCDE";
@@ -36,15 +36,15 @@ function splitCandidates(note: NotionNote): { candidates: Candidate[]; orphans: 
   const normalized = structural(text);
   // Answer-prefixed boundaries may occur inline. Bare numbers must start a line;
   // decimals and parenthesized sub-statements are not question boundaries.
-  const header = /(?:\(+\s*(?<answer>[A-Za-z?？])\s*\)+\s*(?<answered>\d{1,3})\s*[.、](?!\d)|^[ \t]*(?<openAnswer>[A-Za-z?？©①-⑳�])[ \t]*\)[ \t]*(?<openNumber>\d{1,3})[ \t]*(?:[.、](?!\d)|(?=\n))|^[ \t]*(?<bare>\d{1,3})[ \t]*[.、](?:(?!\d)|(?=\d{1,3}\s*歲))|^[ \t]*(?<splitPrefix>[1-9]\d?)[ \t]*\n[ \t]*(?<splitSuffix>\d)[ \t]*[.、](?:(?!\d)|(?=\d{1,3}\s*歲)))/gm;
+  const header = /(?:\(+\s*(?<answer>[A-Za-z?？])\s*\)+\s*(?<answered>\d{1,3})\s*[.、](?:(?!\d)|(?=\d{1,3}\s*歲))|^[ \t]*(?<openAnswer>[A-Za-z?？©①-⑳�])[ \t]*\)[ \t]*(?<openNumber>\d{1,3})[ \t]*(?:[.、](?:(?!\d)|(?=\d{1,3}\s*歲))|(?=\n))|^[ \t]*(?<bare>\d{1,3})[ \t]*[.、](?:(?!\d)|(?=\d{1,3}\s*歲))|^[ \t]*(?<splitPrefix>[1-9]\d?)[ \t]*\n[ \t]*(?<splitSuffix>\d)[ \t]*[.、](?:(?!\d)|(?=\d{1,3}\s*歲)))/gm;
   const numberOf = (m: RegExpMatchArray) => Number(m.groups!.answered || m.groups!.openNumber || m.groups!.bare || m.groups!.splitPrefix + m.groups!.splitSuffix);
   const initial = [...normalized.matchAll(header)];
   const matches = initial.filter((m, i) => {
     // A numbered sub-statement inside an explicitly answered question is not a
     // new question: require both the preceding stem and next sequential header.
     if (!m.groups!.bare || !i) return true;
-    const previous = initial.slice(0, i).findLast(item => !!item.groups!.answered);
-    const next = initial.slice(i + 1).find(item => !!item.groups!.answered);
+    const previous = initial.slice(0, i).findLast(item => !!(item.groups!.answered || item.groups!.openNumber));
+    const next = initial.slice(i + 1).find(item => !!(item.groups!.answered || item.groups!.openNumber));
     if (!previous || !next || numberOf(m) > numberOf(previous) || numberOf(next) !== numberOf(previous) + 1) return true;
     const between = normalized.slice(previous.index! + previous[0].length, m.index);
     return /\(\s*[A-Ea-e]\s*\)/.test(between);
@@ -72,9 +72,12 @@ function splitCandidates(note: NotionNote): { candidates: Candidate[]; orphans: 
   return { candidates, orphans };
 }
 export function parseExamYear(catalog: NotionCatalog, year: number, title: string, pageId: string): { questions: ExamQuestion[]; report: YearReport } {
+  const annualOnly = examAnnualPageIds[year] === pageId;
+  if (annualOnly) catalog = { ...catalog, notes: catalog.notes.filter(note => note.id === pageId) };
   const keys = new Map<number, { answers: string[]; url: string; flagged: boolean; excluded?: boolean }>();
   const answerPages = new Set(catalog.notes.filter(n => /^(?:(?:民國)?\d{3,4}(?:年|年度)?\s*)?(?:參考)?(?:答案|解答)(?:\s|$)/.test(n.title.normalize("NFKC").trim())).flatMap(n => catalog.notes.filter(child => child.pathIds.includes(n.id)).map(child => child.id)));
   const issues: ExamIssue[] = [], warnings: string[] = [];
+  if (annualOnly) warnings.push(`依管理者指定，以 ${year} 年度頁面本身為準；不採用「題目／答案」子頁的整理內容或答案。`);
   for (const note of catalog.notes.filter(n => answerPages.has(n.id))) {
     const text = structural(tokens(note).map(t => t.asset?.type === "table" ? t.asset.children.map(row => row.cells?.map(c => c.map(r => r.text).join("")).join(" ")).join("\n") : t.text).join("\n"));
     const re = /(?<![\dA-Za-z])(\d{1,3})\s*[.、:：)]?\s*\(?([A-Ea-e])\)?([*＊/／、或A-Ea-e]*)(?=$|\s|\d{1,3}[.、])/gm;
