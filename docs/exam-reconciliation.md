@@ -1,5 +1,7 @@
 # 題庫來源核對與後續驗證
 
+> 本文保留主來源選定時的歷史結果。後續處理大量隔離題目的最新結果，見 [exam-format-audit.md](./exam-format-audit.md)。
+
 驗證日期：2026-12-03。程式版本 `e915d18`，正式 Vercel deployment `dpl_BYErQayiXi63aXykAMgfTu8d6qU4`，READY。
 
 ## 管理者指定的來源
