@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptyExamBank, examRootId, examStorageKey, type ExamBank, type ExamProgress, type ExamSession } from "@/lib/exam-model";
-import { choosePractice, currentSession, dailyQuota, ensureDaily, getDailyGoal, learningStats, putSession, questionProgress, reconcileVersions, recordAnswer, selectChoice, setDailyGoal, taipeiDay } from "@/lib/exam-progress";
+import { choosePractice, currentSession, ensureDaily, getDailyGoal, learningStats, putSession, questionProgress, reconcileVersions, recordAnswer, selectChoice, setDailyGoal, taipeiDay } from "@/lib/exam-progress";
 import { canonicalProgress, loadProgress, mergeProgress, parseProgress, saveProgress } from "@/lib/exam-storage";
 import { originalNote } from "@/lib/learning-notion-model";
 import { ExamAssets } from "./exam-assets";
@@ -27,6 +27,7 @@ export function ExamApp() {
   const [view, setView] = useState<View>("daily"), [year, setYear] = useState(""), [quantity, setQuantity] = useState(10), [wrongOrder, setWrongOrder] = useState<"due" | "wrong">("due");
   const [day, setDay] = useState(""), [importMessage, setImportMessage] = useState("");
   const ref = useRef<ExamProgress | null>(null), queue = useRef<Promise<boolean>>(Promise.resolve(true)), inFlight = useRef(false), fileRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const commit = useCallback((update: (p: ExamProgress) => ExamProgress) => {
     const apply = () => {
@@ -155,13 +156,12 @@ export function ExamApp() {
   }
   const dailyDone = progress?.daily[day]?.ids.filter(id => !!progress.daily[day].drafts[id]?.attemptId).length || 0;
   const configuredGoal = getDailyGoal({ dailySettings: progress?.dailySettings });
-  const todaySession = progress?.daily[day], todayQuota = dailyQuota(todaySession?.dailyGoal || configuredGoal);
-  return <div className="exam-app">
-    <nav className="exam-nav" aria-label="考古題練習模式">{views.map(tab => <button key={tab.id} type="button" aria-pressed={view === tab.id} onClick={() => switchView(tab.id)}>{tab.label}</button>)}</nav>
+  const todaySession = progress?.daily[day];
+  return <div ref={contentRef} className="exam-app">
     {storageMessage && <p className="exam-notice" role="alert">{storageMessage}</p>}
     {bankMessage && <p className="exam-notice" role="status">{bankMessage}</p>}
     {!!revisedQuestions.length && <p className="exam-notice">有 {revisedQuestions.length} 題版本更新，原有作答結果保留。<button type="button" className="learning-reset" onClick={() => setView("stats")}>查看並複習新版</button></p>}
-    {view === "daily" && <section className="exam-daily-heading"><h2>每日練習</h2><p>{day || "載入日期中…"} · Asia/Taipei{todaySession && <> · 完成 {dailyDone}／{todaySession.ids.length} 題</>}</p>{todaySession && !todaySession.dailyGoal ? <p>今日保留先前已產生的 {todaySession.ids.length} 題題組；新版每日目標與比例從下一個每日題組套用。</p> : <><p>今日目標 {todayQuota.total} 題：優先 {todayQuota.fresh} 題新題、{todayQuota.wrong} 題到期錯題；不足時以其他題目補足。</p>{todaySession && todaySession.ids.length < todayQuota.total && <p>目前可用題目共 {todaySession.ids.length} 題，已保留實際可用題組。</p>}</>}<ExamDailySettings value={progress?.dailySettings || configuredGoal} disabled={!ready || !progress} onSave={goal => commit(p => setDailyGoal(p, goal, new Date().toISOString()))} /></section>}
+    {view === "daily" && <section className="exam-daily-heading"><h2>每日練習</h2><p>{day || "載入日期中…"}{todaySession && <> · 完成 {dailyDone}／{todaySession.ids.length} 題</>}</p>{todaySession?.dailyGoal && todaySession.ids.length < todaySession.dailyGoal.total && <p>目前可用題目共 {todaySession.ids.length} 題，已保留實際可用題組。</p>}</section>}
     {["random", "year", "wrong", "favorites"].includes(view) && <section className="exam-setup"><h2>{views.find(v => v.id === view)?.label}</h2><div className="exam-controls"><label>年度<select value={year} onChange={e => setYear(e.target.value)}><option value="">全部年度</option>{bank.reports.map(report => <option key={report.year} value={report.year}>{report.year} 年 · {report.imported} 題</option>)}</select></label>{view === "random" && <label>題數<select value={quantity} onChange={e => setQuantity(Number(e.target.value))}>{[5, 10, 20].map(n => <option key={n}>{n}</option>)}</select></label>}{view === "wrong" && <label>錯題排序<select value={wrongOrder} onChange={e => setWrongOrder(e.target.value as "due" | "wrong")}><option value="due">到期時間</option><option value="wrong">答錯次數</option></select></label>}<button className="button" type="button" disabled={!ready || !progress || loading || !bank.questions.length} onClick={startPractice}>{session ? "開始新一輪" : "開始練習"}</button></div>{view === "year" && <p>保留原始題號順序；選取年度後按「開始練習」。</p>}{view === "wrong" && <p>包含曾答錯的題目；答錯後隔天複習，後續答對依序延長至 3、7、14、30 天。</p>}</section>}
     {loading && !bank.questions.length && <p role="status">正在同步題庫，首次讀取可能需要較長時間…</p>}
     {!loading && !bank.questions.length && view !== "report" && <p>目前沒有可練習的題目。請查看「匯入報告」，確認頁面授權與題目格式。</p>}
@@ -183,5 +183,9 @@ export function ExamApp() {
     {view === "stats" && stats && <section className="exam-statistics"><h2>學習統計</h2><dl className="exam-stat-grid">{[["今日完成題數（不重複）", stats.today], ["累積已練習題數", stats.practiced], ["累積作答次數", stats.attempts], ["首次作答正確率", percent(stats.firstAccuracy)], ["整體正確率", percent(stats.accuracy)], ["到期錯題數", stats.wrongDue], ["到期複習題數（含版本更新）", stats.due], ["連續學習天數", stats.streak], ["目前題庫完成進度", `${stats.completed}／${stats.total}（${stats.total ? (stats.completed / stats.total * 100).toFixed(1) : 0}%）`]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>{!!revisedQuestions.length && <div><h3>版本更新待複習</h3><p>共 {revisedQuestions.length} 題。重新作答後會依新版本安排間隔複習。</p><button className="button secondary" type="button" onClick={() => { setView("random"); void commit(p => ({ ...p, active: "practice", practice: { id: crypto.randomUUID(), mode: "random", ids: revisedQuestions.map(q => q.id), cursor: 0, drafts: {}, createdAt: new Date().toISOString() } })); }}>複習更新題目</button></div>}<h3>各年度完成率</h3><div className="exam-table"><table><thead><tr><th>年度</th><th>已完成／可用題目</th><th>完成率</th></tr></thead><tbody>{stats.years.map(y => <tr key={y.year}><th scope="row">{y.year}</th><td>{y.completed}／{y.total}</td><td>{y.total ? (y.completed / y.total * 100).toFixed(1) : 0}%</td></tr>)}</tbody></table></div><h3>最近 30 天（Asia/Taipei）</h3><div className="exam-table"><table><thead><tr><th>日期</th><th>完成題數</th><th>作答次數</th></tr></thead><tbody>{stats.days.map(d => <tr key={d.day}><th scope="row">{d.day}</th><td>{d.questions}</td><td>{d.attempts}</td></tr>)}</tbody></table></div><p>完成率按目前題庫的不同題號計算；重複作答不增加完成題數。正確率保留各次作答當時的判定，不因後來答案更新而回溯修改。</p></section>}
     {view === "report" && <ExamImportReport bank={bank} />}
     <section className="exam-maintenance" aria-label="題庫同步與個人備份"><h2>同步與備份</h2><p>題庫最後同步：{bank.syncedAt ? `${bank.syncedAt.replace("T", " ").slice(0, 19)} UTC` : "尚未完成"}</p><div className="exam-actions"><button className="button secondary" type="button" disabled={loading} onClick={() => void refresh(true)}>{loading ? "題庫讀取中…" : "同步題庫"}</button><button className="button secondary" type="button" disabled={!ready} onClick={exportBackup}>匯出 JSON 備份</button><label className="button secondary exam-import-label">匯入 JSON 備份<input ref={fileRef} type="file" accept="application/json,.json" disabled={!ready} onChange={e => void importBackup(e.target.files?.[0])} /></label></div><p role="status">{importMessage}</p><p>作答、筆記與收藏只保存在這個瀏覽器。換裝置前請匯出備份；同步題庫與網站更新不會清除紀錄。</p><p><a href={originalNote(examRootId)} target="_blank" rel="noreferrer">Notion 考古題根頁</a> · 題目與圖片授權仍待管理者確認，本專區僅供既有受保護範圍內學習。</p></section>
+    <div className="exam-bottom-controls">
+      <nav className="exam-nav" aria-label="考古題練習模式">{views.map(tab => <button key={tab.id} type="button" aria-pressed={view === tab.id} onClick={() => { switchView(tab.id); window.requestAnimationFrame(() => contentRef.current?.scrollIntoView?.({ block: "start" })); }}>{tab.label}</button>)}</nav>
+      <ExamDailySettings value={progress?.dailySettings || configuredGoal} disabled={!ready || !progress} onSave={goal => commit(p => setDailyGoal(p, goal, new Date().toISOString()))} />
+    </div>
   </div>;
 }

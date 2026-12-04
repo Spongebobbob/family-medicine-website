@@ -32,7 +32,13 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     await mount(); await settle();
     const day = taipeiDay(), assignment = [...saved().daily[day].ids], firstId = assignment[0];
     assert.equal(assignment.length, 20); assert.ok(container.querySelector(".exam-stem"));
-    assert.match(container.textContent!, /15 題新題、5 題到期錯題/);
+    const heading = container.querySelector(".exam-daily-heading")!;
+    assert.doesNotMatch(heading.textContent!, /Asia\/Taipei|今日目標|新題|到期錯題/);
+    assert.match(heading.textContent!, /完成 0／20 題/);
+    const bottom = container.querySelector(".exam-bottom-controls")!;
+    assert.equal(container.querySelector(".exam-app")!.lastElementChild, bottom);
+    assert.ok(bottom.querySelector(".exam-nav")); assert.ok(bottom.querySelector(".exam-daily-settings"));
+    assert.equal(heading.querySelector(".exam-daily-settings"), null);
     assert.equal(container.querySelector<HTMLInputElement>("#exam-daily-total")!.value, "20");
     assert.equal(container.querySelector<HTMLInputElement>("#exam-daily-ratio")!.value, "25");
     assert.equal(container.querySelectorAll(".exam-option.correct, .exam-option.incorrect").length, 0);
