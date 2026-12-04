@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Icon } from "./icon";
 import { site } from "@/lib/site";
+import { MobileMenu } from "./mobile-menu";
 export function Header() {
   return (
     <>
@@ -29,8 +30,8 @@ export function Header() {
             <Icon name="search" />
             <span>搜尋</span>
           </Link>
-          <details className="mobile-menu">
-            <summary aria-label="開啟導覽選單"><Icon name="menu" /></summary>
+          <MobileMenu>
+            <summary aria-label="導覽選單"><Icon name="menu" /></summary>
             <nav aria-label="手機導覽">
               <Link href="/about/">醫師介紹</Link>
               <Link href="/articles/">衛教百科</Link>
@@ -38,7 +39,7 @@ export function Header() {
               <Link href="/tools/">健康工具</Link>
               <Link href="/learning/">學習資源</Link>
             </nav>
-          </details>
+          </MobileMenu>
         </div>
       </header>
     </>
