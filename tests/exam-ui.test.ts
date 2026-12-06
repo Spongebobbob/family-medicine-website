@@ -42,6 +42,7 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     assert.equal(container.querySelector<HTMLInputElement>("#exam-daily-total")!.value, "20");
     assert.equal(container.querySelector<HTMLInputElement>("#exam-daily-ratio")!.value, "25");
     assert.equal(container.querySelectorAll(".exam-option.correct, .exam-option.incorrect").length, 0);
+    assert.equal(container.querySelector("#exam-personal-note"), null);
     assert.equal(button("確認答案").disabled, true); assert.doesNotMatch(container.textContent!, /尚無解析/);
     await act(async () => { container.querySelector<HTMLInputElement>('input[type="radio"][value="A"]')!.click(); }); await settle();
     assert.equal(button("確認答案").disabled, false); assert.equal(saved().attempts.length, 0);
@@ -117,5 +118,24 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     await act(async () => { container.querySelector<HTMLInputElement>('input[type="radio"][value="D"]')!.click(); }); await settle();
     await act(async () => { button("確認答案").click(); }); await settle();
     assert.equal(saved().attempts.length, 21); assert.equal(saved().dailySettings?.total, 7);
+    // A saved wrong-answer note must not reveal hints in a new review attempt,
+    // even after selecting an option or restoring an unfinished attempt.
+    await act(async () => { button("錯題複習").click(); }); await settle();
+    await act(async () => { button("開始練習").click(); }); await settle();
+    const noteBeforeReview = saved().items[firstId].note;
+    assert.ok(noteBeforeReview);
+    assert.equal(saved().practice?.ids[0], firstId);
+    assert.equal(container.querySelector("#exam-personal-note"), null);
+    assert.equal(container.innerHTML.includes(noteBeforeReview), false);
+    await act(async () => { container.querySelector<HTMLInputElement>('input[type="radio"][value="B"]')!.click(); }); await settle();
+    assert.equal(container.querySelector("#exam-personal-note"), null);
+    await act(async () => root.unmount()); root = createRoot(container); await mount(); await settle();
+    assert.equal(container.querySelector("#exam-personal-note"), null);
+    assert.equal(container.innerHTML.includes(noteBeforeReview), false);
+    const beforeReviewAnswer = saved().attempts.length;
+    await act(async () => { button("確認答案").click(); }); await settle();
+    assert.equal(saved().attempts.length, beforeReviewAnswer + 1);
+    assert.equal(container.querySelector<HTMLTextAreaElement>("#exam-personal-note")!.value, noteBeforeReview);
+    assert.equal(saved().items[firstId].note, noteBeforeReview);
   } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; URL.createObjectURL = originalCreateUrl; URL.revokeObjectURL = originalRevokeUrl; win.HTMLAnchorElement.prototype.click = originalAnchorClick; await win.happyDOM.close(); }
 });
