@@ -20,6 +20,9 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
   const bank: ExamBank = { questions, reports: [{ year: 114, pageId: questions[0].source.pageId, title: "114", imported: 30, quarantined: 0, missing: [], issues: [], warnings: [], syncedAt: new Date().toISOString() }], syncedAt: new Date().toISOString(), partial: false };
   const originalFetch = globalThis.fetch;
   const originalCreateUrl = URL.createObjectURL, originalRevokeUrl = URL.revokeObjectURL, originalAnchorClick = win.HTMLAnchorElement.prototype.click;
+  const originalScroll = win.HTMLElement.prototype.scrollIntoView;
+  const scrolls: { text: string; className: string }[] = [];
+  win.HTMLElement.prototype.scrollIntoView = function () { scrolls.push({ text: this.textContent || "", className: this.className }); };
   globalThis.fetch = async () => Response.json(bank);
   const router = { refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch: async () => {} } as unknown as AppRouterInstance;
   const container = document.createElement("div"); document.body.append(container);
@@ -31,6 +34,8 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
   try {
     await mount(); await settle();
     const day = taipeiDay(), assignment = [...saved().daily[day].ids], firstId = assignment[0];
+    bank.questions.find(q => q.id === assignment[1])!.explanation = "原文提供的合成解析，必須保留。";
+    bank.questions.find(q => q.id === assignment[2])!.assets = [{ position: "explanation", pageId: questions[0].source.pageId, block: { id: "00000000-0000-0000-0000-000000000003", parentId: questions[0].source.pageId, type: "table", text: [], children: [{ id: "00000000-0000-0000-0000-000000000004", parentId: "00000000-0000-0000-0000-000000000003", type: "table_row", text: [], children: [], cells: [[{ text: "只有表格的合成解析", annotations: {} }]] }] } }];
     assert.equal(assignment.length, 20); assert.ok(container.querySelector(".exam-stem"));
     const heading = container.querySelector(".exam-daily-heading")!;
     assert.doesNotMatch(heading.textContent!, /Asia\/Taipei|今日目標|新題|到期錯題/);
@@ -49,7 +54,9 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     await act(async () => { button("確認答案").click(); }); await settle();
     assert.equal(saved().attempts.length, 1); assert.equal(saved().attempts[0].correct, false);
     assert.equal(container.querySelectorAll(".exam-option.correct").length, 1); assert.equal(container.querySelectorAll(".exam-option.incorrect").length, 1);
-    assert.match(container.textContent!, /尚無解析/);
+    assert.doesNotMatch(container.textContent!, /尚無解析/);
+    assert.equal(container.querySelector(".exam-result h3"), null);
+    assert.equal(scrolls.length, 0);
     await act(async () => { container.querySelector<HTMLButtonElement>(".exam-personal button")!.click(); }); await settle();
     assert.equal(saved().items[firstId].favorite, true);
     const textarea = container.querySelector<HTMLTextAreaElement>("#exam-personal-note")!;
@@ -60,6 +67,10 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     assert.match(saved().items[firstId].note, /合成個人筆記/); assert.equal(container.querySelector("script"), null);
     await act(async () => { button("下一題").click(); }); await settle();
     assert.equal(saved().daily[day].cursor, 1);
+    assert.equal(scrolls.at(-1)?.className, "exam-practice");
+    assert.ok(scrolls.at(-1)?.text.includes(bank.questions.find(q => q.id === assignment[1])!.stem));
+    assert.equal(document.activeElement, container.querySelector(".exam-stem"));
+    assert.equal(container.querySelector(".exam-explanation"), null);
     const changeNumber = async (id: string, value: string) => {
       const input = container.querySelector<HTMLInputElement>(`#${id}`)!;
       await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); }); await settle();
@@ -110,6 +121,8 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     for (let i = 1; i < assignment.length; i++) {
       await act(async () => { container.querySelector<HTMLInputElement>('input[type="radio"][value="D"]')!.click(); }); await settle();
       await act(async () => { button("確認答案").click(); }); await settle();
+      if (i === 1) assert.equal(container.querySelector(".exam-explanation")!.textContent, "原文提供的合成解析，必須保留。");
+      if (i === 2) { assert.equal(container.querySelector(".exam-result h3")!.textContent, "解析"); assert.match(container.querySelector(".exam-result .notion-table")!.textContent!, /只有表格的合成解析/); }
       await act(async () => { button(i + 1 === assignment.length ? "完成本次練習" : "下一題").click(); }); await settle();
     }
     assert.equal(saved().attempts.length, 20); assert.match(container.textContent!, /本次練習完成/);
@@ -137,5 +150,5 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     assert.equal(saved().attempts.length, beforeReviewAnswer + 1);
     assert.equal(container.querySelector<HTMLTextAreaElement>("#exam-personal-note")!.value, noteBeforeReview);
     assert.equal(saved().items[firstId].note, noteBeforeReview);
-  } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; URL.createObjectURL = originalCreateUrl; URL.revokeObjectURL = originalRevokeUrl; win.HTMLAnchorElement.prototype.click = originalAnchorClick; await win.happyDOM.close(); }
+  } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; URL.createObjectURL = originalCreateUrl; URL.revokeObjectURL = originalRevokeUrl; win.HTMLAnchorElement.prototype.click = originalAnchorClick; win.HTMLElement.prototype.scrollIntoView = originalScroll; await win.happyDOM.close(); }
 });

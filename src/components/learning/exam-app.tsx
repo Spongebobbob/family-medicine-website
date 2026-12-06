@@ -28,6 +28,8 @@ export function ExamApp() {
   const [day, setDay] = useState(""), [importMessage, setImportMessage] = useState("");
   const ref = useRef<ExamProgress | null>(null), queue = useRef<Promise<boolean>>(Promise.resolve(true)), inFlight = useRef(false), fileRef = useRef<HTMLInputElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const practiceRef = useRef<HTMLElement>(null), questionRef = useRef<HTMLHeadingElement>(null);
+  const pendingQuestionScroll = useRef<{ sessionId: string; cursor: number } | null>(null);
   const router = useRouter();
   const commit = useCallback((update: (p: ExamProgress) => ExamProgress) => {
     const apply = () => {
@@ -114,6 +116,20 @@ export function ExamApp() {
   const oldSnapshot = answer ? progress?.snapshots[`${answer.questionId}@${answer.version}`] : undefined;
   const shown = oldSnapshot || question;
   const changedSinceAnswer = !!answer && answer.version !== question?.version;
+  const explanationAssets = !changedSinceAnswer && question ? question.assets.filter(a => a.position === "explanation") : [];
+  const hasExplanation = !!shown?.explanation.trim() || explanationAssets.length > 0;
+  useEffect(() => {
+    const pending = pendingQuestionScroll.current;
+    if (!pending || pending.sessionId !== session?.id || pending.cursor !== session.cursor) return;
+    pendingQuestionScroll.current = null;
+    // Wait for the new question DOM, including the asynchronous storage commit,
+    // before moving the viewport away from the previous question's options.
+    const frame = window.requestAnimationFrame(() => {
+      (questionRef.current || practiceRef.current)?.focus({ preventScroll: true });
+      practiceRef.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [session?.id, session?.cursor]);
   function switchView(next: View) {
     setView(next);
     if (next === "daily") void commit(p => ({ ...p, active: "daily" }));
@@ -130,7 +146,13 @@ export function ExamApp() {
   }
   function move(delta: number) {
     if (!session) return;
-    void commit(p => { const s = currentSession(p, day); return s?.id === session.id ? putSession(p, { ...s, cursor: Math.max(0, Math.min(s.ids.length, s.cursor + delta)), updatedAt: new Date().toISOString() }, day) : p; });
+    void commit(p => {
+      const s = currentSession(p, day); if (s?.id !== session.id) return p;
+      const cursor = Math.max(0, Math.min(s.ids.length, s.cursor + delta));
+      if (cursor === s.cursor) return p;
+      pendingQuestionScroll.current = { sessionId: s.id, cursor };
+      return putSession(p, { ...s, cursor, updatedAt: new Date().toISOString() }, day);
+    });
   }
   function setItem(update: Partial<{ favorite: boolean; uncertain: boolean; note: string }>) {
     if (!question) return;
@@ -165,15 +187,15 @@ export function ExamApp() {
     {["random", "year", "wrong", "favorites"].includes(view) && <section className="exam-setup"><h2>{views.find(v => v.id === view)?.label}</h2><div className="exam-controls"><label>年度<select value={year} onChange={e => setYear(e.target.value)}><option value="">全部年度</option>{bank.reports.map(report => <option key={report.year} value={report.year}>{report.year} 年 · {report.imported} 題</option>)}</select></label>{view === "random" && <label>題數<select value={quantity} onChange={e => setQuantity(Number(e.target.value))}>{[5, 10, 20].map(n => <option key={n}>{n}</option>)}</select></label>}{view === "wrong" && <label>錯題排序<select value={wrongOrder} onChange={e => setWrongOrder(e.target.value as "due" | "wrong")}><option value="due">到期時間</option><option value="wrong">答錯次數</option></select></label>}<button className="button" type="button" disabled={!ready || !progress || loading || !bank.questions.length} onClick={startPractice}>{session ? "開始新一輪" : "開始練習"}</button></div>{view === "year" && <p>保留原始題號順序；選取年度後按「開始練習」。</p>}{view === "wrong" && <p>包含曾答錯的題目；答錯後隔天複習，後續答對依序延長至 3、7、14、30 天。</p>}</section>}
     {loading && !bank.questions.length && <p role="status">正在同步題庫，首次讀取可能需要較長時間…</p>}
     {!loading && !bank.questions.length && view !== "report" && <p>目前沒有可練習的題目。請查看「匯入報告」，確認頁面授權與題目格式。</p>}
-    {ready && progress && session && ["daily", "random", "year", "wrong", "favorites"].includes(view) && <section className="exam-practice" aria-label="作答區">
+    {ready && progress && session && ["daily", "random", "year", "wrong", "favorites"].includes(view) && <section ref={practiceRef} tabIndex={-1} className="exam-practice" aria-label="作答區">
       {session.cursor >= session.ids.length ? <div className="exam-complete"><h2>{session.ids.length ? "本次練習完成" : "目前沒有符合條件的題目"}</h2><p>紀錄已保留，可以前往隨機練習繼續作答。</p><button type="button" className="button secondary" onClick={() => switchView("random")}>追加練習</button>{session.ids.length > 0 && <button type="button" className="learning-reset" onClick={() => move(-1)}>查看上一題</button>}</div> : !question ? <div className="exam-notice"><p>題目 {session.ids[session.cursor]} 已不在可用題庫中，可能已刪除或列入待確認。原題組與歷史紀錄未被替換。</p><button type="button" className="button secondary" onClick={() => move(1)}>跳過此題</button></div> : shown && <>
         <div className="exam-question-meta"><span>{question.year} 年 · 原始第 {question.number} 題</span><span>第 {session.cursor + 1}／{session.ids.length} 題</span></div>
         {summary?.versionChanged && <p className="exam-notice">此題版本已變更，歷史結果保留，新版已排入複習。</p>}
         {changedSinceAnswer && <p className="exam-notice">以下顯示當時作答的版本；請另外開始練習新版題目。</p>}
-        <h2 className="exam-stem">{shown.stem}</h2>
+        <h2 ref={questionRef} tabIndex={-1} className="exam-stem">{shown.stem}</h2>
         {!changedSinceAnswer && <ExamAssets assets={question.assets.filter(a => a.position === "stem")} year={question.year} />}
         <fieldset className="exam-options" disabled={!!answer || !ready || loading}><legend className="sr-only">選擇答案</legend>{shown.options.map(option => <label key={option.key} className={answer ? option.key === shown.answer ? "exam-option correct" : option.key === answer.selected ? "exam-option incorrect" : "exam-option" : draft?.selected === option.key ? "exam-option selected" : "exam-option"}><span><input type="radio" name={`answer-${session.id}-${question.id}`} value={option.key} checked={(answer?.selected || draft?.selected) === option.key} onChange={() => void commit(p => selectChoice(p, day, question, option.key, new Date().toISOString()))} /> <strong>{option.key}</strong></span><span className="exam-option-text">{option.text}{!changedSinceAnswer && <ExamAssets assets={question.assets.filter(a => a.position === option.key)} year={question.year} />}{answer && option.key === shown.answer && <strong className="exam-answer-label">正確答案</strong>}{answer && !answer.correct && option.key === answer.selected && <strong className="exam-answer-label">你的選擇（答錯）</strong>}</span></label>)}</fieldset>
-        {!answer ? <button className="button" type="button" disabled={!draft?.selected || loading} onClick={() => void commit(p => recordAnswer(p, day, question, new Date().toISOString(), crypto.randomUUID()))}>確認答案</button> : <div className="exam-result" role="status"><p><strong>{answer.correct ? "答對了" : "答錯了"}</strong> · 正確答案 {shown.answer} · 作答經過 {Math.round(answer.durationMs / 1000)} 秒</p><h3>解析</h3><p className="exam-explanation">{shown.explanation || "尚無解析"}</p>{!changedSinceAnswer && <ExamAssets assets={question.assets.filter(a => a.position === "explanation")} year={question.year} />}{summary?.nextReview && <p>下次複習：{summary.nextReview}</p>}<button className="button" type="button" onClick={() => move(1)}>{session.cursor + 1 === session.ids.length ? "完成本次練習" : "下一題"}</button></div>}
+        {!answer ? <button className="button" type="button" disabled={!draft?.selected || loading} onClick={() => void commit(p => recordAnswer(p, day, question, new Date().toISOString(), crypto.randomUUID()))}>確認答案</button> : <div className="exam-result" role="status"><p><strong>{answer.correct ? "答對了" : "答錯了"}</strong> · 正確答案 {shown.answer} · 作答經過 {Math.round(answer.durationMs / 1000)} 秒</p>{hasExplanation && <><h3>解析</h3>{!!shown.explanation.trim() && <p className="exam-explanation">{shown.explanation}</p>}<ExamAssets assets={explanationAssets} year={question.year} /></>}{summary?.nextReview && <p>下次複習：{summary.nextReview}</p>}<button className="button" type="button" onClick={() => move(1)}>{session.cursor + 1 === session.ids.length ? "完成本次練習" : "下一題"}</button></div>}
         <p className="exam-question-meta">累積作答 {summary?.attempts} 次 · 答錯 {summary?.wrong} 次 · 連續答對 {summary?.streak} 次</p><div className="exam-personal"><button type="button" className="button secondary" aria-pressed={summary?.favorite} onClick={() => setItem({ favorite: !summary?.favorite })}>{summary?.favorite ? "已收藏" : "收藏題目"}</button><label className="exam-uncertain"><input type="checkbox" checked={!!summary?.uncertain} onChange={e => setItem({ uncertain: e.target.checked })} /> 標記不確定</label>{answer ? <><label className="exam-note-label" htmlFor="exam-personal-note">個人筆記</label><PersonalNote key={question.id} value={summary?.note || ""} onChange={note => setItem({ note })} /></> : <p className="exam-note-label">個人筆記於確認答案後顯示。</p>}</div>
         <p className="exam-source"><a href={shown.source.url} target="_blank" rel="noreferrer">原始 Notion 來源</a>{answer && shown.source.answerUrl && <> · <a href={shown.source.answerUrl} target="_blank" rel="noreferrer">原始答案</a></>}</p>
         {session.cursor > 0 && <button className="learning-reset" type="button" onClick={() => move(-1)}>上一題</button>}
