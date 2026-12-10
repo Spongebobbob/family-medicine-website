@@ -2,15 +2,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { emptyExamBank, examRootId, examStorageKey, type ExamBank, type ExamProgress, type ExamSession } from "@/lib/exam-model";
-import { choosePractice, currentSession, ensureDaily, getDailyGoal, learningStats, putSession, questionProgress, reconcileVersions, recordAnswer, selectChoice, setDailyGoal, taipeiDay } from "@/lib/exam-progress";
+import { appendExamAnswer, choosePractice, currentSession, ensureDaily, getDailyGoal, learningStats, putSession, questionProgress, reconcileVersions, recordAnswer, selectChoice, setDailyGoal, taipeiDay } from "@/lib/exam-progress";
 import { canonicalProgress, loadProgress, mergeProgress, parseProgress, saveProgress } from "@/lib/exam-storage";
 import { originalNote } from "@/lib/learning-notion-model";
 import { ExamAssets } from "./exam-assets";
 import { ExamImportReport } from "./exam-import-report";
 import { ExamDailySettings } from "./exam-daily-settings";
 
-type View = "daily" | "random" | "year" | "wrong" | "favorites" | "stats" | "report";
-const views: { id: View; label: string }[] = [{ id: "daily", label: "每日練習" }, { id: "random", label: "隨機練習" }, { id: "year", label: "歷屆試題" }, { id: "wrong", label: "錯題複習" }, { id: "favorites", label: "收藏題目" }, { id: "stats", label: "學習統計" }, { id: "report", label: "匯入報告" }];
+import { ExamChapter } from "./exam-chapter";
+type View = "chapter" | "daily" | "random" | "year" | "wrong" | "favorites" | "stats" | "report";
+const views: { id: View; label: string }[] = [{ id: "chapter", label: "第 21 章 類流感" }, { id: "daily", label: "每日練習" }, { id: "random", label: "隨機練習" }, { id: "year", label: "歷屆試題" }, { id: "wrong", label: "錯題複習" }, { id: "favorites", label: "收藏題目" }, { id: "stats", label: "學習統計" }, { id: "report", label: "匯入報告" }];
 const percent = (value: number | null) => value === null ? "尚無紀錄" : `${(value * 100).toFixed(1)}%`;
 function download(raw: string, filename: string) {
   const url = URL.createObjectURL(new Blob([raw], { type: "application/json" })), anchor = document.createElement("a");
@@ -180,6 +181,7 @@ export function ExamApp() {
   const configuredGoal = getDailyGoal({ dailySettings: progress?.dailySettings });
   const todaySession = progress?.daily[day];
   return <div ref={contentRef} className="exam-app">
+    {view === "chapter" && <ExamChapter questions={bank.questions} canAnswer={ready && !!progress && !loading} onAnswer={(q, choice, startedAt, id) => commit(p => appendExamAnswer(p, q, choice, startedAt, new Date().toISOString(), id))} />}
     {storageMessage && <p className="exam-notice" role="alert">{storageMessage}</p>}
     {bankMessage && <p className="exam-notice" role="status">{bankMessage}</p>}
     {!!revisedQuestions.length && <p className="exam-notice">有 {revisedQuestions.length} 題版本更新，原有作答結果保留。<button type="button" className="learning-reset" onClick={() => setView("stats")}>查看並複習新版</button></p>}

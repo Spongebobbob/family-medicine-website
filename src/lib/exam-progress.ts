@@ -120,11 +120,15 @@ export function selectChoice(progress: ExamProgress, day: string, question: Exam
 export function recordAnswer(progress: ExamProgress, day: string, question: ExamQuestion, at: string, attemptId: string): ExamProgress {
   const session = currentSession(progress, day), draft = session?.drafts[question.id];
   if (!session || session.ids[session.cursor] !== question.id || !draft?.selected || draft.attemptId || (draft.version && draft.version !== question.version) || progress.attempts.some(a => a.id === attemptId)) return progress;
-  const snapshot: QuestionSnapshot = { id: question.id, year: question.year, number: question.number, stem: question.stem, options: question.options, answer: question.answer, explanation: question.explanation, version: question.version, source: question.source };
-  const attempt: ExamAttempt = { id: attemptId, questionId: question.id, version: question.version, selected: draft.selected, correctAnswer: question.answer, correct: draft.selected === question.answer, answeredAt: at, durationMs: Math.max(0, Date.parse(at) - Date.parse(draft.startedAt)) };
-  const item = progress.items[question.id] || blankItem(question.version, at);
-  const next: ExamProgress = { ...progress, items: { ...progress.items, [question.id]: { ...item, version: question.version, updatedAt: at } }, snapshots: { ...progress.snapshots, [`${question.id}@${question.version}`]: progress.snapshots[`${question.id}@${question.version}`] || snapshot }, attempts: [...progress.attempts, attempt] };
+  const next = appendExamAnswer(progress, question, draft.selected, draft.startedAt, at, attemptId);
   return putSession(next, { ...session, updatedAt: at, drafts: { ...session.drafts, [question.id]: { ...draft, attemptId, updatedAt: at } } }, day);
+}
+export function appendExamAnswer(progress: ExamProgress, question: ExamQuestion, selected: Choice, startedAt: string, at: string, attemptId: string): ExamProgress {
+  if (progress.attempts.some(a => a.id === attemptId) || !question.options.some(option => option.key === selected)) return progress;
+  const snapshot: QuestionSnapshot = { id: question.id, year: question.year, number: question.number, stem: question.stem, options: question.options, answer: question.answer, explanation: question.explanation, version: question.version, source: question.source };
+  const attempt: ExamAttempt = { id: attemptId, questionId: question.id, version: question.version, selected: selected, correctAnswer: question.answer, correct: selected === question.answer, answeredAt: at, durationMs: Math.max(0, Date.parse(at) - Date.parse(startedAt)) };
+  const item = progress.items[question.id] || blankItem(question.version, at);
+  return { ...progress, items: { ...progress.items, [question.id]: { ...item, version: question.version, updatedAt: at } }, snapshots: { ...progress.snapshots, [`${question.id}@${question.version}`]: progress.snapshots[`${question.id}@${question.version}`] || snapshot }, attempts: [...progress.attempts, attempt] };
 }
 export function learningStats(progress: ExamProgress, questions: ExamQuestion[], today: string) {
   const current = new Set(questions.map(q => q.id)), practiced = new Set(progress.attempts.map(a => a.questionId));

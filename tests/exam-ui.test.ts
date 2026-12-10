@@ -150,5 +150,26 @@ test("exam UI hides answers, confirms exactly once, saves real LocalStorage and 
     assert.equal(saved().attempts.length, beforeReviewAnswer + 1);
     assert.equal(container.querySelector<HTMLTextAreaElement>("#exam-personal-note")!.value, noteBeforeReview);
     assert.equal(saved().items[firstId].note, noteBeforeReview);
+    const snapshot = localStorage.getItem(examStorageKey);
+    const { example } = await import("../src/lib/exam-chapter");
+    globalThis.fetch = async () => Response.json({ ...example, sections: [{ ...example.sections[0], past_questions: [{ question_id: firstId, source: "合成測試來源" }] }] });
+    await act(async () => { button("第 21 章 類流感").click(); }); await settle();
+    assert.equal(button("交卷看詳解").disabled, true);
+    await act(async () => { container.querySelector<HTMLInputElement>('input[name="mock-0"]')!.click(); });
+    await act(async () => { button("交卷看詳解").click(); });
+    assert.ok(container.textContent.includes(example.mock[0].explanation));
+    assert.ok(container.textContent.includes("得分 1／1"));
+    assert.equal(localStorage.getItem(examStorageKey), snapshot);
+    const card = container.querySelector(".chapter-question")!;
+    assert.equal(card.querySelector(".exam-stem")?.textContent, bank.questions.find(q => q.id === firstId)?.stem);
+    assert.equal(card.querySelector(".exam-result"), null);
+    const before = saved();
+    await act(async () => { card.querySelector<HTMLInputElement>("input")!.click(); });
+    await act(async () => { card.querySelector("button")!.click(); }); await settle();
+    assert.ok(card.querySelector(".exam-result"));
+    assert.equal(saved().attempts.at(-1)?.questionId, firstId);
+    assert.equal(saved().attempts.length, before.attempts.length + 1);
+    assert.deepEqual(saved().practice, before.practice);
+    assert.deepEqual(saved().daily, before.daily);
   } finally { await act(async () => root.unmount()); globalThis.fetch = originalFetch; URL.createObjectURL = originalCreateUrl; URL.revokeObjectURL = originalRevokeUrl; win.HTMLAnchorElement.prototype.click = originalAnchorClick; win.HTMLElement.prototype.scrollIntoView = originalScroll; await win.happyDOM.close(); }
 });

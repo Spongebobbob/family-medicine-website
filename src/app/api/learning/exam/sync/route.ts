@@ -1,3 +1,4 @@
+import { localReplayEnabled } from "@/lib/exam-chapter-local";
 import { NextRequest, NextResponse } from "next/server";
 import { loadExamBank } from "@/lib/exam-source";
 import { learningCookie, validSession } from "@/lib/learning-session";
@@ -8,6 +9,7 @@ const limiter = new SyncRateLimiter();
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
   if (!validSession(request.cookies.get(learningCookie)?.value, process.env.LEARNING_PASSWORD_HASH)) return NextResponse.json({ error: "請先登入學習資源。" }, { status: 401, headers });
+  if (localReplayEnabled()) return NextResponse.json({ error: "目前使用本機唯讀題庫。" }, { status: 405, headers });
   const origin = request.headers.get("origin"), host = request.headers.get("host");
   if (!origin || !host || !(origin === `https://${host}` || (!process.env.VERCEL && origin === `http://${host}`))) return NextResponse.json({ error: "無法驗證同步來源。" }, { status: 403, headers });
   if (Number(request.headers.get("content-length") || 0) > 0 || request.nextUrl.search) return NextResponse.json({ error: "題庫同步不接受參數。" }, { status: 400, headers });

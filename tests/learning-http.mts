@@ -37,11 +37,11 @@ async function server(port: number, env: Record<string, string>, preload = false
     for (const username of [undefined, "wrong-user", "FMDOC"]) {
       const form = new URLSearchParams({ password });
       if (username !== undefined) form.set("username", username);
-      const denied = await raw("/access/learning/session/", { method: "POST", headers: { Origin: base }, body: form });
+      const denied = await raw("/access/learning/session/", { method: "POST", headers: { Origin: env.VERCEL === "1" ? base.replace("http:", "https:") : base }, body: form });
       assert.equal(denied.status, 303); assert.match(denied.headers.get("location")!, /error=password/);
       assert.equal(denied.headers.get("set-cookie"), null);
     }
-    const login = await raw("/access/learning/session/", { method: "POST", headers: { Origin: base }, body: new URLSearchParams({ username: "fmdoc", password }) });
+    const login = await raw("/access/learning/session/", { method: "POST", headers: { Origin: env.VERCEL === "1" ? base.replace("http:", "https:") : base }, body: new URLSearchParams({ username: "fmdoc", password }) });
     if (login.status !== 303 || !login.headers.get("set-cookie")) { child.kill(); throw new Error("Test login failed"); }
     assert.match(login.headers.get("set-cookie")!, /HttpOnly/i);
     assert.match(login.headers.get("set-cookie")!, /SameSite=strict/i);
@@ -218,10 +218,15 @@ test("exam bank uses the existing login, scoped recursive Notion source, protect
   try {
     app = await server(3191, { FMDOC_TEST_DRIVE_FIXTURE: fixtureFile, GOOGLE_DRIVE_ROOT_FOLDER_ID: "", GOOGLE_DRIVE_SERVICE_ACCOUNT_EMAIL: "", GOOGLE_DRIVE_PRIVATE_KEY: "", NOTION_API_KEY: `exam-only-fixture-token-${randomUUID()}`, NOTION_ROOT_PAGE_IDS: outside }, true);
     for (const path of ["/learning/exam/", "/learning/exam/?_rsc"]) assert.equal((await app.raw(path, { headers: { RSC: "1" } })).status, 307);
-    for (const path of ["/api/learning/exam/", `/api/learning/exam/media/114/${image}/`]) assert.equal((await app.raw(path)).status, 401);
+    for (const path of ["/api/learning/exam/chapter/", "/api/learning/exam/", `/api/learning/exam/media/114/${image}/`]) assert.equal((await app.raw(path)).status, 401);
     assert.equal((await app.raw("/api/learning/exam/sync/", { method: "POST", headers: { Origin: app.base } })).status, 401);
     const html = await (await app.request("/learning/exam/")).text();
     assert.match(html, /每日練習/); assert.match(html, /每日練習設定/); assert.match(html, /錯題複習/); assert.doesNotMatch(html, /每日預設 20 題，累積自己的複習節奏|exam-only-fixture-token|測試甲/);
+    assert.match(html, /第 21 章 類流感/);
+    const chapter = await app.request("/api/learning/exam/chapter/");
+    assert.equal(chapter.status, 404);
+    assert.match(chapter.headers.get("cache-control") || "", /no-store/);
+
     const bankResponse = await app.request("/api/learning/exam/"); assert.equal(bankResponse.status, 200);
     assert.match(bankResponse.headers.get("cache-control")!, /no-store/); assert.match(bankResponse.headers.get("x-robots-tag")!, /noindex/);
     const bank = await bankResponse.json(); assert.equal(bank.questions.length, 2); assert.equal(bank.questions[0].source.pageId, questions); assert.deepEqual(bank.questions.map((q: { id: string }) => q.id), ["114-1", "114-2"]);
@@ -249,4 +254,28 @@ test("exam bank uses the existing login, scoped recursive Notion source, protect
     assert.doesNotMatch(await (await app.request("/sitemap.xml")).text(), /\/learning\//);
     assert.equal((await app.request("/tools/egfr/")).status, 200);
   } finally { if (app) await app.close(); fs.unlinkSync(fixtureFile); fs.rmdirSync(dir); }
+});
+
+test("chapter data is read at request time only in an authenticated production deployment", async () => {
+  const marker = randomUUID();
+  const route = "/api/learning/exam/chapter/";
+  const payload = JSON.stringify({ chapter_id: "21", title: marker, sections: [], mock: [] });
+  for (const [target, value, expected] of [
+    ["production", payload, 200], ["preview", payload, 404], ["production", "", 503], ["production", "{", 503],
+  ] as const) {
+    const site = await server(3198, { VERCEL: "1", VERCEL_ENV: target, FMDOC_CHAPTER_21_JSON: value });
+    try {
+      assert.equal((await site.raw("/learning/exam/")).status, 307);
+      const anonymous = await site.raw(route);
+      assert.equal(anonymous.status, 401);
+      assert.ok(!(await anonymous.text()).includes(marker));
+      const entry = await site.request("/learning/exam/");
+      assert.equal(entry.status, 200);
+      assert.ok(!(await entry.text()).includes(marker));
+      const result = await site.request(route);
+      assert.equal(result.status, expected);
+      assert.match(result.headers.get("cache-control") || "", /no-store/);
+      assert.equal((await result.text()).includes(marker), expected === 200);
+    } finally { await site.close(); }
+  }
 });
